@@ -164,6 +164,7 @@ export class App {
   stop() {
     this.sleep()
     void this.endVoice()
+    this.view.close()
     this.unsubscribe?.()
     this.unsubscribe = null
   }
@@ -1590,12 +1591,14 @@ export class App {
     const page = this.page()
     const t0 = Date.now()
     this.drawing++
+    let placed = true
     try {
-      await this.view.show(page)
+      placed = await this.view.show(page)
     } finally {
       this.drawing--
     }
-    this.detail(`draw ${page.kind === 'list' ? this.top.kind + ' (OS list)' : this.top.kind} · ${Date.now() - t0} ms`)
+    // A page the glasses would not take is retried in a simpler shape, so the trace says which draw that was.
+    this.detail(`draw ${page.kind === 'list' ? this.top.kind + ' (OS list)' : this.top.kind} · ${Date.now() - t0} ms${placed ? '' : ' · not on the glasses'}`)
     this.spin(this.foreground && V.turning(page))
   }
 
