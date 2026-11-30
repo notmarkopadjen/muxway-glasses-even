@@ -203,11 +203,24 @@ turn down first.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, no deviations
+- [x] Security rules (AGENTS.md section 2) hold: nothing crosses a trust
+      boundary but the bridge's own refusal, and a shape only ever takes
+      actions away
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and the
+      diff read, commit headers included
+- [x] Docs and diagrams updated: `docs/ARCHITECTURE.md` on the display
+      rules and the ladder, `docs/features/screens.md` on what the
+      wearer sees when a page is refused
+
+Tests 1 to 8 of section 6 are unit tests against a fake bridge
+(`tests/unit/glasses.test.ts`): 108 tests, all passing. Test 9 is the
+owner's, on the device, with the trace switch on.
 
 ## Test run
 
-Not yet run.
+[Run 20261127-121740-34907c3](https://github.com/notmarkopadjen/muxway-glasses-even/issues/103):
+passed, 172 tests, 0 failed, against core `6cb3b51`. The simulator takes
+pages the real glasses refuse, so the suite shows the ladder breaks
+nothing; the fault itself is reproduced in the unit tests and verified
+on the device by the owner.
