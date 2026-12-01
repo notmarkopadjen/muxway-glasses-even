@@ -21,7 +21,7 @@ scripts/pack.sh https://<your hub> <your package id> muxway.ehpk
 |---|---|---|
 | `package_id` | yours, via `pack.sh` | reverse-domain, lowercase, three segments |
 | `name` | `muxway` | 6 of 20 characters, no "Even" |
-| `version` | `0.9.0` | three-part semver |
+| `version` | `0.9.1` | three-part semver |
 | `edition` | `202601` | exact |
 | `min_sdk_version` | `0.0.16` | the SDK the page is built against |
 | `min_app_version` | `2.2.10` | stamped by `evenhub pack` |
@@ -59,10 +59,10 @@ Scroll moves, tap opens, hold starts a selection (on a pane, the menu), double t
 No account, no analytics, no server of ours: you point the app at your own muxway hub, and spoken replies go to the transcriber you configured on it. Source: github.com/notmarkopadjen/muxway-glasses-even
 ```
 
-**Changelog** (0.9.0)
+**Changelog** (0.9.1)
 
 ```
-The list groups by host and names a pane by its program first. Messages between your agents and a pane's mail on pages of their own; mail a pane or mail back by voice or from the phone. From a pane's menu: the next or previous pane, the pane it talks with beside it, close it, one more beside it; a session from a host's line. The notice's text leads the pane, the console keys and the program's commands are two rows away on the answers page, the inbox shows what each pane asks. A harness works while its screen moves. The phone pane is amber by default.
+A pane that would not open, a tap that seemed to skip a page and a first back that did nothing are fixed. The glasses refuse a page they do not like without a word, and the app used to take a refused page for a shown one; now a refused page is tried again in a simpler shape — its menu labels cut short, then no menu, then the body alone, then one line of it — until the glasses take one, so what they show is always the view the app is on and a gesture lands where you are looking.
 ```
 
 **Category**: Productivity (developer tools if offered)
