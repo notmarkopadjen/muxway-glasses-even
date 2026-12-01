@@ -504,6 +504,28 @@ send this to build?
 ● send + Enter · ×× back
 ```
 
+## When the glasses refuse a page
+
+The firmware refuses a page it does not like without a word: nothing is
+drawn and no reason is given. Rather than send the same page for ever,
+the app gives something up with each retry until the glasses take one —
+the menu labels cut short, then no menu, then the body alone without
+its title and rule, then one line naming where the wearer is. Every
+shape keeps the hint, so the gestures are always spelled out, and keeps
+the corner that takes them, so a tap still lands where it should.
+
+What this looks like when it happens: the menu stops opening on `≡`, or
+the pane's title goes, or the page thins to one line. What it no longer
+looks like is the fault it replaces — a pane that would not open, a tap
+that seemed to skip a page, a first double tap that did nothing.
+
+The shape the glasses take is how every page goes out until the app is
+started again, so the display does not flicker between shapes. The
+phone's log says which shape it settled on, and the trace switch adds
+everything the refused page carried: its size, every container with its
+box and its bytes, and every menu entry. That is what to send when a
+page is refused; the device itself says nothing.
+
 ## Security considerations
 
 - The glasses send only the answers above, each after a confirmation, or

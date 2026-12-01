@@ -137,6 +137,18 @@ the whole design:
   title row 26 px high shows its text whole (both seen on the device on
   2026-11-03), which is how the pane view has a line under its title
   without losing a line of the pane;
+- the rules above are the ones that are known, and the device keeps
+  others (a pane page with nine, eight and seven menu entries was
+  refused on 2026-11-09), so no page is sent for ever in the shape the
+  view built it: a page refused three times is tried again in simpler
+  shapes, one per retry, until the glasses take one — its menu labels
+  cut to 20 bytes, then no menu, then the body alone, then one line of
+  it — and the shape they take is how every page goes out for the rest
+  of the session. A refused page's whole payload goes in the log, since
+  the device says nothing of why. A refused text upgrade is halved,
+  down to one line, the newest lines kept. The app therefore never
+  believes a page is on the glasses when it is not, which is what used
+  to aim a gesture at a page the wearer could not see;
 - pictures go over Bluetooth in tiles and are slow next to text, so
   titles are text and the only picture left is the loudness graph;
 - the font drops glyphs it lacks silently, so pane text is asked from the

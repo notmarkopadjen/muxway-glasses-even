@@ -38,6 +38,10 @@ export const MAX_LIST_ITEMS = 20
 export const LIST_ROW_PX = 490
 export const LIST_ROW_BYTES = 63
 export const MENU_LABEL_BYTES = 32
+/** Menu entries the firmware takes. */
+export const MAX_MENU = 10
+/** The labels' length in the `short` shape. */
+export const SHORT_LABEL_BYTES = 20
 /** Text containers a page may hold are eight, the hint among them. */
 export const MAX_BLOCKS = 7
 export const MAX_CHARTS = 4
@@ -54,6 +58,51 @@ export const RULE_H = 2
  * follows as an upgrade, since the device refused a rebuild with a pane's eight lines in it (2026-11-06) and
  * takes the same text as an upgrade. */
 export const LIGHT_BYTES = 96
+
+/**
+ * The shapes a page is tried in. The firmware refuses a page without a word, so rather than send the same one
+ * for ever the app gives something up with each shape until the device takes one: the glasses then always hold
+ * the view the app is on, and a gesture lands where the wearer is looking.
+ */
+export type Shape = 'whole' | 'short' | 'no-menu' | 'bare' | 'plain'
+export const SHAPES: Shape[] = ['whole', 'short', 'no-menu', 'bare', 'plain']
+/** Refusals of one page before the next retry gives something up: the OS refuses a rebuild while its own menu is
+ * on top, which clears within a second, so the first two retries send the same shape again. */
+export const PATIENCE = 3
+
+/** What a shape gives up, for the log. */
+export function shapeWords(s: Shape): string {
+  return s === 'short'
+    ? `with its menu labels cut to ${SHORT_LABEL_BYTES} bytes`
+    : s === 'no-menu'
+      ? 'without its menu'
+      : s === 'bare'
+        ? 'with its body alone'
+        : s === 'plain'
+          ? 'with one line of it'
+          : 'whole'
+}
+
+/**
+ * The page in a shape. `short` and `no-menu` touch the menu only; `bare` keeps the block with the most room on
+ * it (the pane's rows, the list's) and the unseen corner that takes the gestures; `plain` keeps the first block's
+ * first line, which names where the wearer is. The hint is on every shape, so the gestures are always spelled out.
+ */
+export function shapeOf(p: Page, s: Shape): Page {
+  if (s === 'whole') return p
+  if (s === 'short') return { ...p, menu: p.menu.map((m) => ({ ...m, label: clampBytes(m.label, SHORT_LABEL_BYTES) })) }
+  if (s === 'no-menu') return { ...p, menu: [] }
+  const blocks = p.blocks.slice(0, MAX_BLOCKS)
+  const corner = blocks.filter((b) => b.capture)
+  const seen = blocks.filter((b) => !b.capture)
+  const kept =
+    s === 'bare'
+      ? seen.reduce<Block | undefined>((a, b) => (!a || b.w * b.h > a.w * a.h ? b : a), undefined)
+      : seen.length
+        ? { ...seen[0], lines: seen[0].lines.slice(0, 1), h: LINE_H }
+        : undefined
+  return { ...p, menu: [], charts: [], blocks: [...(kept ? [kept] : []), ...corner] }
+}
 
 const ID_HINT = 2
 const ID_LIST = 3
@@ -152,10 +201,21 @@ export class Glasses {
   private dirty = false
   private retry: ReturnType<typeof setTimeout> | null = null
   private retryMs = 500
+  /** No more retries: the app has stopped, so nothing pokes a bridge that is gone. */
+  private closed = false
+  /** The shape every page goes out in: `whole` until the device refuses one often enough to give something up. */
+  private level = 0
+  /** The shape being tried for the page under retry; never richer than the level. */
+  private step = 0
+  /** Refusals of the page under retry. */
+  private refusals = 0
+  /** The geometry of the page the retries are for: another page starts the ladder over. */
+  private tried: string | null = null
+  /** What the glasses hold: the page in the shape it was sent in, not the page the view built. */
   private last: Page = emptyPage()
   private pending: Page | null = null
   private draining = false
-  private done: Promise<void> = Promise.resolve()
+  private done: Promise<boolean> = Promise.resolve(true)
   private lock: Promise<void> = Promise.resolve()
   private pushed = new Map<number, string>()
   private gen = 0
@@ -222,7 +282,7 @@ export class Glasses {
           ]
         : undefined
     const menu = p.menu.length
-      ? new MenuContainerProperty({ menuItems: p.menu.slice(0, 10).map((m) => new MenuItemProperty({ itemID: m.id, itemName: clampBytes(m.label, MENU_LABEL_BYTES) })) })
+      ? new MenuContainerProperty({ menuItems: p.menu.slice(0, MAX_MENU).map((m) => new MenuItemProperty({ itemID: m.id, itemName: clampBytes(m.label, MENU_LABEL_BYTES) })) })
       : undefined
     return {
       containerTotalNum: textObject.length + imageObject.length + (listObject ? 1 : 0),
@@ -255,8 +315,18 @@ export class Glasses {
     return run
   }
 
-  /** Shows the page: the first call creates it, later ones rebuild or upgrade it in place. The newest page replaces one still waiting. */
-  show(p: Page): Promise<void> {
+  /** The app has stopped: the retry of a refused page is dropped and no other is set. */
+  close() {
+    this.closed = true
+    if (this.retry) clearTimeout(this.retry)
+    this.retry = null
+  }
+
+  /**
+   * Shows the page: the first call creates it, later ones rebuild or upgrade it in place. The newest page replaces
+   * one still waiting. The answer says whether the glasses took it; a refused one is retried in a simpler shape.
+   */
+  show(p: Page): Promise<boolean> {
     this.pending = p
     if (!this.draining) {
       this.draining = true
@@ -265,21 +335,24 @@ export class Glasses {
     return this.done
   }
 
-  private async drain(): Promise<void> {
+  private async drain(): Promise<boolean> {
+    let placed = true
     try {
       while (this.pending) {
         const p = this.pending
         this.pending = null
         const gen = ++this.gen
         try {
-          await this.apply(p, gen)
+          placed = await this.apply(p, gen)
         } catch (e) {
+          placed = false
           this.log('draw failed: ' + ((e as Error)?.message || e))
         }
       }
     } finally {
       this.draining = false
     }
+    return placed
   }
 
   /** Which of the page's geometry differs from the last page's: the reason for a rebuild, for the trace. */
@@ -295,28 +368,41 @@ export class Glasses {
     return parts.join(', ')
   }
 
-  private async apply(p: Page, gen: number): Promise<void> {
+  private async apply(p: Page, gen: number): Promise<boolean> {
     this.trace?.({ ...p, items: p.items.map(listRow), charts: p.charts.map((c) => ({ ...c, bitmap: null })) })
-    if (!this.created || this.dirty || geometry(p) !== geometry(this.last)) {
-      this.detail(() => (!this.created ? 'create: the first page' : this.dirty ? 'rebuild: the last one was refused' : 'rebuild: ' + this.changed(p) + ' changed'))
+    // The page as it goes out: in the shape the device has settled on, which is whole until it refuses one.
+    const w = shapeOf(p, SHAPES[this.level])
+    if (!this.created || this.dirty || geometry(w) !== geometry(this.last)) {
+      this.detail(() => (!this.created ? 'create: the first page' : this.dirty ? 'rebuild: the last one was refused' : 'rebuild: ' + this.changed(w) + ' changed'))
       return this.draw(p, gen)
     }
     const prev = this.last
-    this.last = clone(p)
-    if (p.hint !== prev.hint || p.hintLevel !== prev.hintLevel) await this.upgrade(ID_HINT, 'hint', hintText(p.hint), p.hintLevel)
-    for (let i = 0; i < p.blocks.length; i++) {
-      const a = p.blocks[i]
+    this.last = clone(w)
+    if (w.hint !== prev.hint || w.hintLevel !== prev.hintLevel) await this.upgrade(ID_HINT, 'hint', hintText(w.hint), w.hintLevel)
+    for (let i = 0; i < w.blocks.length; i++) {
+      const a = w.blocks[i]
       const b = prev.blocks[i]
       const text = blockText(a)
       if (b && text === blockText(b) && a.level === b.level) continue
-      await this.upgrade(ID_BLOCK0 + i, 'b' + i, text, a.level)
+      // Blank first, so a bridge that throws leaves no claim that the text is up; then what landed.
+      this.last.blocks[i] = { ...a, lines: [] }
+      this.last.blocks[i] = { ...a, lines: await this.sendText(ID_BLOCK0 + i, 'b' + i, text, a.level) }
     }
-    await this.pushCharts(p, false, gen)
+    await this.pushCharts(w, false, gen)
+    return true
   }
 
-  private async draw(p: Page, gen: number): Promise<void> {
-    const payload = this.payload(p)
-    this.last = clone(p)
+  private async draw(p: Page, gen: number): Promise<boolean> {
+    // A page the retries are not already for starts the ladder over at the shape in force.
+    const key = geometry(p)
+    if (key !== this.tried) {
+      this.tried = key
+      this.step = this.level
+      this.refusals = 0
+    }
+    const w = shapeOf(p, SHAPES[this.step])
+    const payload = this.payload(w)
+    this.last = clone(w)
     this.dirty = false
     const t0 = Date.now()
     if (!this.created) {
@@ -324,14 +410,17 @@ export class Glasses {
       this.detail(() => `create ${payload.containerTotalNum} containers · ${kb(payload)} · ${Date.now() - t0} ms · ${r === 0 ? 'ok' : 'code ' + r}`)
       this.created = true
       this.dirty = r !== 0
-      if (r !== 0) this.log('createStartUpPageContainer: ' + r)
-      else {
-        // The page is new on the glasses: its pictures are gone whatever fill does, so the next push sends them all.
-        this.pushed.clear()
-        await this.fill(p, gen)
-        await this.pushCharts(p, true, gen)
+      if (r !== 0) {
+        this.log(`createStartUpPageContainer: ${r} · ${carried(payload)}`)
+        this.refused(p)
+        return false
       }
-      return
+      this.took()
+      // The page is new on the glasses: its pictures are gone whatever fill does, so the next push sends them all.
+      this.pushed.clear()
+      await this.fill(w, gen)
+      await this.pushCharts(w, true, gen)
+      return true
     }
     const ok = await this.bridge.rebuildPageContainer(new RebuildPageContainer(payload))
     this.detail(() => `rebuild ${payload.containerTotalNum} containers · ${kb(payload)} · ${Date.now() - t0} ms · ${ok ? 'ok' : 'refused'}`)
@@ -339,40 +428,59 @@ export class Glasses {
     // happens when a menu entry changes the page: try again when it is gone.
     this.dirty = !ok
     if (ok) {
+      this.took()
       this.retryMs = 500
       this.pushed.clear()
-      await this.fill(p, gen)
-      await this.pushCharts(p, true, gen)
-      return
+      await this.fill(w, gen)
+      await this.pushCharts(w, true, gen)
+      return true
     }
-    // Also refused for a page the firmware will never take, so the retries slow down.
-    this.log('rebuildPageContainer refused')
+    // Also refused for a page the firmware will never take. The device says nothing of why, so the log says
+    // everything the page carried, and the next try gives something up.
+    this.log(`rebuildPageContainer refused · ${carried(payload)}`)
+    this.refused(p)
+    return false
+  }
+
+  /** The glasses took the page: the shape it went out in is how pages go out from now on. */
+  private took() {
+    this.refusals = 0
+    if (this.step <= this.level) return
+    this.level = this.step
+    this.log(`the glasses took the page ${shapeWords(SHAPES[this.level])}: that is how every page goes out now`)
+  }
+
+  /**
+   * The glasses refused the page: the first retries send it again, since the OS refuses a rebuild while its own
+   * menu is on top; from the third each one gives something more up, down to a page of one line, which the device
+   * has always taken. The retries slow down either way.
+   */
+  private refused(p: Page) {
+    this.refusals++
+    if (this.refusals >= PATIENCE && this.step + 1 < SHAPES.length) {
+      this.step++
+      this.log(`refused ${this.refusals} times: the next try goes out ${shapeWords(SHAPES[this.step])}`)
+    }
+    if (this.closed) return
     this.detail(() => `retry in ${this.retryMs} ms`)
     if (this.retry) clearTimeout(this.retry)
     this.retry = setTimeout(() => {
       this.retry = null
-      if (this.dirty && !this.pending) void this.show(this.last)
+      if (this.dirty && !this.pending) void this.show(p)
     }, this.retryMs)
     this.retryMs = Math.min(5000, this.retryMs * 2)
   }
 
-  /** The heavy blocks' text after a create or rebuild, in block order. One not sent, because the page moved on or
-   * the bridge threw, is left blank in `last`, so the next apply of the page sends it. */
+  /** The heavy blocks' text after a create or rebuild, in block order. One not sent, because the page moved on,
+   * the glasses refused it or the bridge threw, is left blank in `last`, so the next apply of the page sends it. */
   private async fill(p: Page, gen: number) {
     const blocks = p.blocks.slice(0, MAX_BLOCKS)
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i]
       if (!heavy(b)) continue
-      if (gen !== this.gen) {
-        this.last.blocks[i] = { ...b, lines: [] }
-        continue
-      }
-      try {
-        await this.upgrade(ID_BLOCK0 + i, 'b' + i, blockText(b), b.level)
-      } catch (e) {
-        this.last.blocks[i] = { ...b, lines: [] }
-        throw e
-      }
+      this.last.blocks[i] = { ...b, lines: [] }
+      if (gen !== this.gen) continue
+      this.last.blocks[i] = { ...b, lines: await this.sendText(ID_BLOCK0 + i, 'b' + i, blockText(b), b.level) }
     }
   }
 
@@ -399,12 +507,47 @@ export class Glasses {
     if (n) this.log(`${n} ${n === 1 ? 'picture' : 'pictures'}, ${Math.round(bytes / 1024)} KB, ${Date.now() - t0} ms${gen !== this.gen ? ' (page moved on)' : ''}`)
   }
 
-  private async upgrade(id: number, name: string, content: string, textColor?: number) {
+  /**
+   * A container's text, halved until the glasses take it: the last lines are kept, since a pane's newest rows are
+   * what the wearer is reading. The answer is the lines that landed, and that is what `last` records, so the next
+   * apply of the page sends the rest instead of believing it is up.
+   */
+  private async sendText(id: number, name: string, text: string, lvl?: number): Promise<string[]> {
+    let lines = text.split('\n')
+    for (;;) {
+      if (await this.upgrade(id, name, lines.join('\n'), lvl)) return lines
+      if (lines.length <= 1) {
+        this.log(`upgrade ${name} refused at one line: the block is left blank`)
+        return []
+      }
+      lines = lines.slice(Math.ceil(lines.length / 2))
+    }
+  }
+
+  /** Sends a container's text; false when the glasses refused it, which the log says with the text's size. */
+  private async upgrade(id: number, name: string, content: string, textColor?: number): Promise<boolean> {
     const u = new TextContainerUpgrade({ containerID: id, containerName: name, content, ...(textColor === undefined ? {} : { textColor: level(textColor) }) })
     const t0 = Date.now()
-    await this.bridge.textContainerUpgrade(u)
-    this.detail(() => `upgrade ${name} · ${kb(u)} · ${Date.now() - t0} ms`)
+    const ok = (await this.bridge.textContainerUpgrade(u)) !== false
+    this.detail(() => `upgrade ${name} · ${kb(u)} · ${Date.now() - t0} ms${ok ? '' : ' · refused'}`)
+    if (!ok) this.log(`upgrade ${name} refused · ${kb(u)} · ${byteLength(content)} B of text in ${content.split('\n').length} lines`)
+    return ok
   }
+}
+
+/**
+ * What a page the glasses refused carried, for the log: its JSON size, every text container with its place, box
+ * and bytes of text, the list's rows, the pictures, and every menu entry with its bytes. The device refuses
+ * without a word, so these are the only words there are. No block's text is logged, only how many bytes it was.
+ */
+function carried(payload: { textObject: TextContainerProperty[]; imageObject?: ImageContainerProperty[]; listObject?: ListContainerProperty[]; menuObject?: MenuContainerProperty }): string {
+  const text = payload.textObject.map((t) => `${t.containerName} ${t.xPosition},${t.yPosition} ${t.width}x${t.height}${t.borderWidth ? ' box' : ''} ${byteLength(t.content ?? '')} B`)
+  const parts = [kb(payload), `text: ${text.join(' · ')}`]
+  if (payload.listObject?.length) parts.push(`list: ${payload.listObject[0].itemContainer?.itemCount ?? 0} rows`)
+  if (payload.imageObject?.length) parts.push(`pictures: ${payload.imageObject.map((c) => `${c.containerName} ${c.width}x${c.height}`).join(' · ')}`)
+  const menu = payload.menuObject?.menuItems ?? []
+  parts.push(menu.length ? `menu ${menu.length}: ${menu.map((m) => `"${m.itemName}" ${byteLength(m.itemName ?? '')} B`).join(' · ')}` : 'no menu')
+  return parts.join(' · ')
 }
 
 function clone(p: Page): Page {
