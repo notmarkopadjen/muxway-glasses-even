@@ -147,6 +147,11 @@ npm run test:unit                        # the pure modules
 MUXWAY_CORE=../muxway scripts/e2e.sh     # the end-to-end suite, or chosen tests: scripts/e2e.sh S05 F14
 ```
 
+The version a build carries must be greater than every build the Even
+Hub portal already holds, which is not always what this repository last
+committed: `docs/releases.md` says how to pick it and remembers what the
+portal last held.
+
 `scripts/e2e.sh` needs Xvfb, `libwebkit2gtk-4.1-0` (the simulator), Go
 (it builds the hub and agent), Python 3, Node 22 and a checkout of the
 core repository in `MUXWAY_CORE` (default `../muxway`).
