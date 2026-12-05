@@ -457,8 +457,12 @@ a pane beside build starts where? · ● pick · ×× back
 
 - **here** first: where the pane being split stands, with its
   directory when the client was told it and `here · where it stands`
-  when it was not. It sends nothing with the split, which is how *+
-  pane* always worked.
+  when it was not. The hub splits from the window's active pane, which
+  need not be the pane on the glass: where the host takes a directory
+  and the pane's is known, the split names it (`dir`), so the new pane
+  starts where the row says. Without one it sends nothing, which is
+  how *+ pane* always worked: the pane starts where the split's source
+  stands.
 - **the host's other directories**, on a host that lists `cwd`: the
   directories of that host's panes the token may type into (the only
   ones whose directory the listing gives), newest `activity` first,
@@ -505,7 +509,7 @@ sequenceDiagram
 
 | The pick | In the body beside `direction` |
 |---|---|
-| *here* | nothing |
+| *here* | `"dir": "<the open pane's directory>"` where the host lists `cwd` and the directory is known; else nothing |
 | a directory | `"dir": "<the listing's path>"` |
 | *home* | `"home": true` |
 | *shell*, or no start page | nothing |

@@ -525,7 +525,7 @@ export function neighbour(panes: Pane[], p: Pane, dir: 1 | -1): Pane | undefined
 // --- + pane: where it starts and what it begins with ------------------------------------------
 
 /** Where a new pane starts: where the pane being split stands, a directory the listing named, or the home of the host's user (a word, never a path). */
-export type Where = { kind: 'here' } | { kind: 'dir'; path: string } | { kind: 'home' }
+export type Where = { kind: 'here'; path?: string } | { kind: 'dir'; path: string } | { kind: 'home' }
 
 /** The other directories the where page offers, at most. */
 export const WHERE_DIRS = 5
@@ -544,7 +544,10 @@ export function whereRows(m: Pick<Model, 'hosts' | 'panes'>, p: Pane): Where[] {
     for (const q of others) if (!dirs.includes(q.cwd) && dirs.length < WHERE_DIRS) dirs.push(q.cwd)
   }
   if (!dirs.length && !host?.home) return []
-  return [{ kind: 'here' } as Where].concat(dirs.map((path) => ({ kind: 'dir', path })), host?.home ? [{ kind: 'home' }] : [])
+  // Here is the held pane's directory, and the hub splits from the window's active pane: the path goes with the
+  // row where the host takes one, so the pane starts where the row says.
+  const here: Where = host?.cwd && splitDir(p.cwd) ? { kind: 'here', path: p.cwd } : { kind: 'here' }
+  return ([here] as Where[]).concat(dirs.map((path) => ({ kind: 'dir', path })), host?.home ? [{ kind: 'home' }] : [])
 }
 
 /** A path from its tail when it is too long for the room: whole, else an ellipsis and the last segments that fit. */
@@ -614,10 +617,10 @@ export function splitQuestion(p: Pane, where: Where | null, start: Start | ''): 
   return `${what}${place}, beside ${paneName(p)}?`
 }
 
-/** The split's fields for a pick: `dir` for a directory, `home` for home, neither for here; `start` for an AI CLI, nothing for the shell. */
+/** The split's fields for a pick: `dir` for a directory and for here where its path is known, `home` for home, neither for a here without a path; `start` for an AI CLI, nothing for the shell. */
 export function splitFields(where: Where | null, start: Start | ''): { dir?: string; home?: true; start?: Starter } {
   return {
-    ...(where?.kind === 'dir' ? { dir: where.path } : {}),
+    ...((where?.kind === 'dir' || where?.kind === 'here') && where.path ? { dir: where.path } : {}),
     ...(where?.kind === 'home' ? { home: true as const } : {}),
     ...(start && start !== 'shell' ? { start } : {}),
   }
@@ -625,7 +628,7 @@ export function splitFields(where: Where | null, start: Start | ''): { dir?: str
 
 /** Whether the host, as the latest hosts call has it, still takes the pick: a directory needs `cwd` and the hub's shape, home needs `home`, a starter its word in the host's list. */
 export function stillOffered(host: Host | undefined, where: Where | null, start: Start | ''): boolean {
-  if (where?.kind === 'dir' && !(host?.cwd && splitDir(where.path))) return false
+  if ((where?.kind === 'dir' || where?.kind === 'here') && where.path && !(host?.cwd && splitDir(where.path))) return false
   if (where?.kind === 'home' && !host?.home) return false
   if (start && start !== 'shell' && !(host?.start && host.starters.includes(start))) return false
   return true

@@ -803,7 +803,7 @@ test('where a new pane starts: here, the host\'s other directories newest first,
   const full = { ...ALICE, cwd: true, home: true }
   const m = (hosts: Host[], panes: Pane[]) => ({ hosts, panes })
   const rows = whereRows(m([full], [here, ...others.slice().reverse()]), here)
-  assert.deepEqual(rows, [{ kind: 'here' }, ...[1, 2, 3, 4, 5].map((n) => ({ kind: 'dir', path: `/home/alice/src/p${n}` })), { kind: 'home' }])
+  assert.deepEqual(rows, [{ kind: 'here', path: mux }, ...[1, 2, 3, 4, 5].map((n) => ({ kind: 'dir', path: `/home/alice/src/p${n}` })), { kind: 'home' }])
   assert.ok(rows.length <= 7)
   // Each directory once; the pane's own is here and not again; a parked pane's is among them.
   const twice = whereRows(m([full], [here, dir(1), dir(1, { address: 'alice-laptop/w/9.0' }), pane('w/8.0', { cwd: mux }), dir(2, { later: true })]), here)
@@ -811,7 +811,10 @@ test('where a new pane starts: here, the host\'s other directories newest first,
   // Only the panes of that host the token may type into, and only paths of the hub's shape.
   const far = { ...dir(3), host: 'bob-desktop', address: 'bob-desktop/w/3.0' }
   const odd = [dir(4, { writable: false }), dir(5, { cwd: '/a/../b' }), dir(6, { cwd: '/' }), dir(7, { cwd: '/srv/www/' })]
-  assert.deepEqual(whereRows(m([full], [here, far, ...odd]), here), [{ kind: 'here' }, { kind: 'home' }])
+  assert.deepEqual(whereRows(m([full], [here, far, ...odd]), here), [{ kind: 'here', path: mux }, { kind: 'home' }])
+  // Here carries the held pane's path only where the host takes one and the path has the hub's shape.
+  assert.deepEqual(whereRows(m([{ ...ALICE, home: true }], [here]), here), [{ kind: 'here' }, { kind: 'home' }])
+  assert.deepEqual(whereRows(m([full], [pane('w/0.0', { cwd: '/' })]), pane('w/0.0', { cwd: '/' })), [{ kind: 'here' }, { kind: 'home' }])
   // The flags: cwd alone offers the directories; home alone offers home; cwd with nothing but here, and neither, ask nothing.
   assert.deepEqual(whereRows(m([{ ...ALICE, cwd: true }], [here, dir(1)]), here).map((w) => w.kind), ['here', 'dir'])
   assert.deepEqual(whereRows(m([{ ...ALICE, home: true }], [here, dir(1)]), here).map((w) => w.kind), ['here', 'home'])
@@ -867,9 +870,11 @@ test('the split: the confirmation names the pick, and the body carries its field
   const deep: Where = { kind: 'dir', path: '/home/alice/' + 'a-long-segment/'.repeat(8) + 'the-end' }
   assert.ok(/^start Claude in …\/\S*the-end, beside build\?$/.test(splitQuestion(p, deep, 'claude')), splitQuestion(p, deep, 'claude'))
   assert.equal(askPage(model([p]), splitQuestion(p, dir, 'claude')).hint, 'start Claude in /home/alice/src/other, beside build? · ×× back')
-  // dir for a directory, home for home, neither for here; start for an AI CLI, nothing for the shell. dir and home never together.
+  // dir for a directory and for here with its path, home for home, neither for a here without one; start for an AI CLI, nothing for the shell. dir and home never together.
   assert.deepEqual(splitFields(null, ''), {})
   assert.deepEqual(splitFields({ kind: 'here' }, 'shell'), {})
+  // Here with its path: the hub splits from the window's active pane, so the held pane's directory is said.
+  assert.deepEqual(splitFields({ kind: 'here', path: '/home/alice/src/muxway' }, 'claude'), { dir: '/home/alice/src/muxway', start: 'claude' })
   assert.deepEqual(splitFields(dir, ''), { dir: '/home/alice/src/other' })
   assert.deepEqual(splitFields({ kind: 'home' }, ''), { home: true })
   assert.deepEqual(splitFields(dir, 'claude'), { dir: '/home/alice/src/other', start: 'claude' })
@@ -884,6 +889,8 @@ test('the split: the confirmation names the pick, and the body carries its field
   assert.equal(stillOffered(full, { kind: 'home' }, 'shell'), true)
   assert.equal(stillOffered(ALICE, null, ''), true)
   assert.equal(stillOffered(ALICE, { kind: 'here' }, 'shell'), true)
+  assert.equal(stillOffered(full, { kind: 'here', path: '/home/alice/src/muxway' }, ''), true)
+  assert.equal(stillOffered({ ...full, cwd: false }, { kind: 'here', path: '/home/alice/src/muxway' }, ''), false)
   assert.equal(stillOffered({ ...full, cwd: false }, dir, ''), false)
   assert.equal(stillOffered({ ...full, home: false }, { kind: 'home' }, ''), false)
   assert.equal(stillOffered({ ...full, starters: [] }, null, 'claude'), false)

@@ -2394,7 +2394,8 @@ def f75(run, name):
     wait_for("the starter typed by the host", lambda: f"stand-in claude started in {other}" in core.pane("work:1.1").replace("\n", ""), 10)  # half a window wraps the path
     sim.shot("made")
 
-    # Here, and the shell: the last choice leads the start page; neither field goes.
+    # Here, and the shell: the last choice leads the start page. The hub splits from the window's active pane (one, in src),
+    # so here names the open pane's directory and the new pane starts there.
     time.sleep(2.5)  # one creation per two seconds
     pick_menu(sim, "+ pane")
     page = sim.head("starts where?", "the where page again", 10)
@@ -2406,8 +2407,11 @@ def f75(run, name):
     sim.head("one more pane here, beside ", "the confirmation", 10)
     sim.choose(1)
     wait_for("the second split", lambda: len(posts(proxy, "/panes")) == 2, 20)
-    check(set(posts(proxy, "/panes")[1][1]) == {"direction"}, posts(proxy, "/panes")[1])
-    wait_for("the new pane open", lambda: sim.state() == f"{letter(other)} · work/1.2", 20)
+    body = posts(proxy, "/panes")[1][1]
+    check(set(body) == {"direction", "dir"} and body["dir"] == str(other), body)
+    paths = lambda: core.tmux_cmd("list-panes", "-t", "work:1", "-F", "#{pane_current_path}").splitlines()
+    wait_for("the second pane in the other directory", lambda: paths().count(str(other)) == 2, 20)
+    wait_for("the new pane open", lambda: re.fullmatch(rf"{letter(other)} · work/1\.[12]", sim.state()), 20)
 
     # Home: a word, never a path.
     time.sleep(2.5)

@@ -178,7 +178,7 @@ test('+ pane asks where and what: a directory and a starter go in the body, the 
   }
 })
 
-test('+ pane: here and the shell send neither field; home sends home alone; Cancel and a double tap send nothing', async () => {
+test('+ pane: here sends the held pane\'s directory where the host takes one, the shell no start; home sends home alone; Cancel and a double tap send nothing', async () => {
   const t = await onPane({ host: { cwd: true, home: true, start: true, starters: ['claude'] }, panes: TWO })
   try {
     const plus = async (where: number, start: number, confirm: number) => {
@@ -213,7 +213,8 @@ test('+ pane: here and the shell send neither field; home sends home alone; Canc
     assert.ok(u.drawn().includes('one more pane here, beside'))
     u.bridge.cb!(pick(1))
     await sleep(400)
-    assert.deepEqual(splits(u.hub).at(-1)!.body, { direction: 'h' })
+    // The hub splits from the window's active pane: here says the held pane's directory, so the pane starts where the row said.
+    assert.deepEqual(splits(u.hub).at(-1)!.body, { direction: 'h', dir: MUX })
   } finally {
     await u.done()
   }

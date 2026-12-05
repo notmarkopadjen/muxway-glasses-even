@@ -210,8 +210,11 @@ stateDiagram-v2
   pane here, beside build?`; with nothing asked it reads as before,
   `one more pane beside build?`. The pages it came from are left
   behind, as a session's name page is.
-- **The request.** `dir` for a directory, `home: true` for home,
-  neither for *here*; `start` for a CLI, nothing for the shell. The
+- **The request.** `dir` for a directory, `home: true` for home;
+  for *here*, `dir` with the open pane's directory where the host
+  lists `cwd` and the directory is known (the hub splits from the
+  window's active pane, which need not be the open one), else
+  neither; `start` for a CLI, nothing for the shell. The
   pick is one value (*here*, a directory or home), so `dir` and `home`
   are never together. At the send the host's flags are read again from
   the latest hosts call: a pick the host no longer offers is said (`not
@@ -295,7 +298,7 @@ named in a log.
 | F72 | Brief answers on a Claude pane | UI | `y, Enter` posts `{"text": "y", "brief": true}` then `{"key": "Enter"}`; the phone's typed text the same; the pane shows what was typed, nothing added. Screens: `list`, `pane`, `sent` |
 | F73 | The list by project | UI | the two panes of one directory adjacent with one letter, another directory another letter, the pane without a directory last and unmarked; the pane page's state leads with the letter. Screens: `list-projects`, `pane-letter`, `phone-mark-phone` |
 | F74 | A turn that ended | UI | `done`: `√ … · done`, first, a toast; a key into the pane: `√` without the word, no toast, not in the inbox; `working`: the turning mark; parked: `zz`. Screens: `waiting`, `ended`, `working`, `phone-chip-phone` |
-| F75 | + pane asks where and what | UI | the where page (*here*, the other directory, *home*), the start page (*shell*, *Claude*), the confirmation's words; `dir` and `start` in the body and the pane made there with the starter typed; *here* and *shell* send neither; *home* sends `home` alone; the last choice first. Screens: `where`, `start`, `confirm`, `made` |
+| F75 | + pane asks where and what | UI | the where page (*here*, the other directory, *home*), the start page (*shell*, *Claude*), the confirmation's words; `dir` and `start` in the body and the pane made there with the starter typed; *here* sends the open pane's directory and *shell* no `start`; *home* sends `home` alone; the last choice first. Screens: `where`, `start`, `confirm`, `made` |
 | F16 | (extended) the phone pane | UI | *brief answers* hidden before a host lists the flag, shown and on after *test*, kept off with save |
 | F64 | (changed) + pane on a host that offers home | UI | through *here*; the body is `{"direction": "h"}` |
 | U | `tests/unit`: the seven worked examples; `cwd` kept whole or dropped; hosts' flags and starters; `done_at`; `briefFor`; `byProject` (adjacent in a host, never across two, none last); `isDone`, the mark and the word in every state; the letter on the row and in the state; `whereRows`, `startRows`, `splitQuestion`, `tailPath`; the split's body per pick; the app sends `brief` with a text and never with a key | unit | pass |
