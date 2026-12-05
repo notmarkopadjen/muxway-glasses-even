@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agentOf, agentName, checkHubUrl, checkToken, errorWords, folder, paneKey, paneName, parseChoices, parseDesk, programSays, parseEvents, parseFeed, parseHosts, parseInbox, parseMailbox, parsePanes } from '../../src/protocol.ts'
+import { DIR_NAMES, STARTERS, agentOf, agentName, checkHubUrl, checkToken, errorWords, folder, paneKey, paneName, parseChoices, parseDesk, programSays, parseEvents, parseFeed, parseHosts, parseInbox, parseMailbox, parsePanes, dirEntry, dirLetter, directory, fnv1a, plainHost, splitDir, starterName } from '../../src/protocol.ts'
 import { errorCode } from '../../src/api.ts'
 
 const NOW = 1_800_000_000
@@ -102,19 +102,73 @@ test('programSays: the title without the spark, nothing when it repeats the comm
   assert.equal(programSays({ ...p, command: 'vim', title: 'notes.md' }), 'notes.md')
 })
 
-test('parsePanes: cwd read, cleaned and cut; folder is its last segment', () => {
+test('parsePanes: cwd kept whole or not at all; folder is its last segment', () => {
   const panes = parsePanes(JSON.stringify({ panes: [
     pane({ cwd: '/home/alice/src/muxway' }),
     pane({ address: 'alice-laptop/work/1.0', cwd: '/' }),
     pane({ address: 'alice-laptop/work/2.0' }),
     pane({ address: 'alice-laptop/work/3.0', cwd: ['/x'] }),
     pane({ address: 'alice-laptop/work/4.0', cwd: '/a\x1b[1m/../' + 'b'.repeat(100) }),
-    pane({ address: 'alice-laptop/work/5.0', cwd: '/x/'.repeat(200) + 'deep' }),
+    pane({ address: 'alice-laptop/work/5.0', cwd: '/x'.repeat(200) + '/deep' }),
   ] }), NOW)
-  assert.deepEqual(panes.map(folder), ['muxway', '', '', '', 'b'.repeat(32), 'x'])
+  // A path with a control character is no directory, and one of 800 characters is kept to the byte: a cut path is another directory.
+  assert.deepEqual(panes.map(folder), ['muxway', '', '', '', '', 'deep'])
   assert.equal(panes[0].cwd, '/home/alice/src/muxway')
-  assert.equal(panes[4].cwd.includes('\x1b'), false)
-  assert.equal(panes[5].cwd.length, 256)
+  assert.equal(panes[4].cwd, '')
+  assert.equal(panes[5].cwd, '/x'.repeat(200) + '/deep')
+})
+
+test('directory: an absolute path as it stands, one trailing slash allowed; anything else is none', () => {
+  assert.equal(directory('/home/alice/src/muxway'), '/home/alice/src/muxway')
+  assert.equal(directory('/home/alice/src/muxway/'), '/home/alice/src/muxway/')
+  assert.equal(directory('/'), '/')
+  assert.equal(directory(' /home/alice '), '')
+  assert.equal(directory('/home/alice '), '/home/alice ')
+  for (const bad of ['', 'home/alice', '~/src', '//', '////', '/a//b', '/a/b//', '/a\x1b[2J', '/a\nb', '/a\u2028b', '/a\u0085b', 7, null, ['/x'], { path: '/x' }]) assert.equal(directory(bad), '', JSON.stringify(bad))
+  assert.equal(directory('/' + 'a'.repeat(1023)).length, 1024)
+  assert.equal(directory('/' + 'a'.repeat(1024)), '')
+  assert.equal(directory('/' + 'é'.repeat(512)), '')
+})
+
+test("the directory's entry: the guideline's seven worked examples, and the letter the glasses draw", () => {
+  const worked: [string, number, number, string, string][] = [
+    ['/home/alice/src/muxway', 0x97146dcd, 5, 'cyan', 'f'],
+    ['/home/alice/src/muxway/web', 0xb9a82070, 8, 'violet', 'i'],
+    ['/home/alice/src/app', 0x6d61a597, 3, 'green', 'd'],
+    ['/home/alice', 0x9b3a5b7a, 6, 'azure', 'g'],
+    ['/', 0x2a0c975e, 2, 'lime', 'c'],
+    ['/srv/www', 0x3128c48f, 11, 'tan', 'l'],
+    ['/home/bob/notes', 0x6312890b, 7, 'blue', 'h'],
+  ]
+  for (const [path, hash, entry, name, letter] of worked) {
+    assert.equal(fnv1a(path), hash, path)
+    assert.equal(dirEntry(path), entry, path)
+    assert.equal(DIR_NAMES[dirEntry(path)], name, path)
+    assert.equal(dirLetter(path), letter, path)
+  }
+  // One trailing slash is removed, unless the path is the root; nothing else is normalised.
+  assert.equal(dirEntry('/home/alice/src/muxway/'), 5)
+  assert.equal(dirEntry('/'), 2)
+  assert.notEqual(fnv1a('/home/alice/src/Muxway'), fnv1a('/home/alice/src/muxway'))
+  // UTF-8 bytes, not UTF-16 units.
+  assert.equal(fnv1a('é'), fnv1a('\u00e9'))
+  assert.equal(fnv1a('é'), (Math.imul((Math.imul((2166136261 ^ 0xc3) >>> 0, 16777619) >>> 0) ^ 0xa9, 16777619) >>> 0))
+  // No directory: no entry, no letter.
+  assert.equal(dirEntry(''), -1)
+  assert.equal(dirLetter(''), '')
+  assert.equal(DIR_NAMES.length, 12)
+})
+
+test("splitDir: the shape the hub asks of a split's dir", () => {
+  for (const ok of ['/home/alice/src/other', '/srv', '/a b/c', '/' + 'a'.repeat(1023)]) assert.equal(splitDir(ok), true, ok)
+  for (const bad of ['', '/', 'srv', '/srv/', '/a//b', '/a/./b', '/a/../b', '/..', '/a\x07', '/' + 'a'.repeat(1024)]) assert.equal(splitDir(bad), false, bad)
+})
+
+test('parsePanes: done_at is a time or nothing', () => {
+  const at = (v: unknown) => parsePanes(JSON.stringify({ panes: [pane({ done_at: v })] }), NOW)[0].doneAt
+  assert.equal(at(NOW - 60), NOW - 60)
+  assert.equal(at(NOW + 10 ** 9), NOW)
+  for (const bad of [undefined, null, 'soon', -1, 0, true, [1], { at: 1 }]) assert.equal(at(bad), 0, JSON.stringify(bad))
 })
 
 test('parsePanes: a forged mark or mode in the title changes nothing', () => {
@@ -125,12 +179,26 @@ test('parsePanes: a forged mark or mode in the title changes nothing', () => {
 
 test('parseHosts', () => {
   assert.deepEqual(parseHosts('{"hosts":[{"name":"alice-laptop","online":true},{"name":"BAD HOST","online":true},{"name":"bob","online":"yes"}]}'), [
-    { name: 'alice-laptop', online: true, later: false, sessions: false, close: false, mail: false, keys: 0 },
-    { name: 'bob', online: false, later: false, sessions: false, close: false, mail: false, keys: 0 },
+    plainHost('alice-laptop'),
+    plainHost('bob', false),
   ])
   const able = parseHosts('{"hosts":[{"name":"alice-laptop","online":true,"sessions":true,"close":true,"mail":true,"keys":2},{"name":"bob","sessions":"yes","close":1,"mail":null,"keys":3}]}')
   assert.deepEqual(able.map((h) => [h.sessions, h.close, h.mail, h.keys]), [[true, true, true, 2], [false, false, false, 0]])
   assert.deepEqual(parseHosts('nope'), [])
+  // The flags of a split and of a brief answer are true or nothing; the starters only with their flag, only the fixed words, each once, in the list's order.
+  const flags = parseHosts(JSON.stringify({ hosts: [
+    { name: 'alice-laptop', online: true, brief: true, cwd: true, home: true, start: true, starters: ['codex', 'rm -rf /', 'claude', 'claude', 7, 'vim', 'opencode'] },
+    { name: 'bob', online: true, brief: 'yes', cwd: 1, home: 'true', start: 'yes', starters: ['claude'] },
+    { name: 'carol', online: true, starters: ['claude'] },
+    { name: 'dave', online: true, start: true, starters: 'claude' },
+  ] }))
+  assert.deepEqual(flags.map((h) => [h.brief, h.cwd, h.home, h.start, h.starters]), [
+    [true, true, true, true, ['claude', 'codex', 'opencode']],
+    [false, false, false, false, []],
+    [false, false, false, false, []],
+    [false, false, false, true, []],
+  ])
+  assert.deepEqual(STARTERS.map(starterName), ['Claude', 'Codex', 'Antigravity', 'Gemini', 'Copilot', 'OpenCode'])
   assert.equal(parseHosts('{"hosts":[{"name":"alice-laptop","online":true,"later":true},{"name":"bob","later":"yes"}]}').map((h) => h.later).join(), 'true,false')
 })
 

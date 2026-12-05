@@ -5,9 +5,9 @@
 import { ANSWERS, type Answer } from './answers.ts'
 import { sparkline } from './charts.ts'
 import { groupsOf, pullTogether, type Groups } from './groups.ts'
-import { BANNER_Y, LINE_H, MAX_BLOCKS, RULE_H, TOP, type Block, type MenuSpec, type Page } from './glasses.ts'
+import { BANNER_Y, LINE_H, LIST_ROW_BYTES, LIST_ROW_PX, MAX_BLOCKS, RULE_H, TOP, type Block, type MenuSpec, type Page } from './glasses.ts'
 import { runsClaude, shapeClaude } from './lens.ts'
-import { folder, paneKey, paneName, program, programSays, type Attention, type Desk, type Host, type Mail, type Pane, type Talk, type TalkEnd } from './protocol.ts'
+import { dirLetter, folder, paneKey, paneName, plainHost, program, programSays, splitDir, starterName, type Attention, type Desk, type Host, type Mail, type Pane, type Starter, type Talk, type TalkEnd } from './protocol.ts'
 import { tiles, type Chart } from './raster.ts'
 import { CANVAS_W, LINE_PX, byteLength, fitWidth, textWidth, typed, wrapRows } from './text.ts'
 
@@ -115,6 +115,36 @@ export function sorted(panes: Pane[]): Pane[] {
   const rank = (p: Pane) => (p.later ? 3 : needs(p) ? 0 : p.attention ? 1 : 2)
   const byRank = panes.slice().sort((a, b) => rank(a) - rank(b) || a.address.localeCompare(b.address))
   return pullTogether(byRank, groupsOf(panes))
+}
+
+/**
+ * A host's panes gathered by project: the rows of one directory (the listing's `cwd`, the exact path) stand together
+ * where the first of them stood, in the order they had, and the panes without a directory come last. The caller
+ * hands one host's panes: a project never crosses a host.
+ */
+export function byProject(panes: Pane[]): Pane[] {
+  const order: string[] = []
+  for (const p of panes) if (p.cwd && !order.includes(p.cwd)) order.push(p.cwd)
+  return order.flatMap((dir) => panes.filter((p) => p.cwd === dir)).concat(panes.filter((p) => !p.cwd))
+}
+
+/** The directory's mark before a row: its letter and a space, where the other clients draw a bar in a hue; nothing without a directory. */
+export function dirMark(p: Pick<Pane, 'cwd'>): string {
+  const l = dirLetter(p.cwd)
+  return l ? l + ' ' : ''
+}
+
+/** The pane page's state with the directory's letter in front, where the words leave it room. */
+export function stateOf(p: Pick<Pane, 'cwd'>, words: string, room = STATE_W - INNER): string {
+  const l = dirLetter(p.cwd)
+  if (!l) return words
+  const both = `${l} · ${words}`
+  return textWidth(both) <= room ? both : words
+}
+
+/** Whether a text sent to the pane carries the wish for a brief answer: the setting on, an AI CLI in the pane, a host that lists the flag. */
+export function briefFor(hosts: Host[], p: Pick<Pane, 'agent' | 'host'>, setting: boolean): boolean {
+  return setting && !!p.agent && hosts.some((h) => h.name === p.host && h.brief)
 }
 
 /** The bar every row of a group starts with: one bar down the list, the glasses' frame. */
@@ -228,11 +258,20 @@ export function stateWord(p: Pane, now: number): string {
   return `quiet ${ago(p.activity, now)}`
 }
 
-/** A pane's mark: parked, else the half circle turned by the second while it works, else its attention's, else the dotted ring. */
+/**
+ * A turn that ended: a named harness that neither waits nor works and whose listing carries `done_at`. It calls for
+ * nothing; it only keeps the check where a pane with nothing reported has the dotted ring.
+ */
+export function isDone(p: Pane): boolean {
+  return !!p.agent && !p.later && !p.attention && !isWorking(p) && p.doneAt > 0
+}
+
+/** A pane's mark: parked, else the half circle turned by the second while it works, else its attention's, else the check of a turn that ended, else the dotted ring. */
 export function markOf(p: Pane, now: number): string {
   if (p.later) return LATER
   if (isWorking(p)) return TURN[now % 2]
   if (p.attention) return MARK[p.attention]
+  if (isDone(p)) return MARK.done
   return NONE
 }
 
@@ -245,11 +284,11 @@ export function turning(p: Page): boolean {
 /** The cursor's lead on a row, counted in its width. */
 const CURSOR = '> '
 
-/** A pane's row: the bar when it is in a group, then in selection mode its box, [x] or [ ]; the folder only when the row has room. */
+/** A pane's row: its directory's letter, the bar when it is in a group, then in selection mode its box, [x] or [ ]; the folder only when the row has room. */
 export function rowLabel(p: Pane, now: number, box: 'none' | 'on' | 'off' = 'none', grouped = false): string {
   const { name, status } = nameParts(p)
   const word = stateWord(p, now)
-  const before = (grouped ? BAR : '') + (box === 'none' ? '' : box === 'on' ? '[x] ' : '[ ] ') + `${markOf(p, now)} ${name}` + mailWord(p)
+  const before = dirMark(p) + (grouped ? BAR : '') + (box === 'none' ? '' : box === 'on' ? '[x] ' : '[ ] ') + `${markOf(p, now)} ${name}` + mailWord(p)
   const after = status + (word ? ` · ${word}` : '') + (p.writable ? '' : ' · read-only')
   return withFolder(before, after, p, ROW_W - INNER - textWidth(CURSOR))
 }
@@ -290,7 +329,7 @@ export function hostLine(h: Host, panes: Pane[]): string {
 export function listedHosts(m: Pick<Model, 'hosts' | 'panes'>): Host[] {
   const hosts = m.hosts.filter((h) => h.online || m.panes.some((p) => p.host === h.name)).map((h) => ({ ...h }))
   for (const p of m.panes) {
-    if (!hosts.some((h) => h.name === p.host)) hosts.push({ name: p.host, online: true, later: false, sessions: false, close: false, mail: false, keys: 0 })
+    if (!hosts.some((h) => h.name === p.host)) hosts.push(plainHost(p.host))
   }
   return hosts.sort((a, b) => a.name.localeCompare(b.name))
 }
@@ -324,12 +363,11 @@ export function listLayout(m: Model, now: number): { items: string[]; what: List
     what.push({ kind: 'messages' })
   }
   const groups = groupsOf(m.panes)
-  // A line per online host, its panes under it in the order they have across the list.
+  // A line per online host, its panes under it in the order they have across the list, gathered by project.
   for (const h of listedHosts(m)) {
     items.push(hostLine(h, m.panes))
     what.push({ kind: 'host', host: h })
-    for (const p of m.panes) {
-      if (p.host !== h.name) continue
+    for (const p of byProject(m.panes.filter((x) => x.host === h.name))) {
       items.push(rowLabel(p, now, m.selecting ? (m.selected.includes(paneKey(p)) ? 'on' : 'off') : 'none', groups.has(p.address)))
       what.push({ kind: 'pane', pane: p })
     }
@@ -484,6 +522,115 @@ export function neighbour(panes: Pane[], p: Pane, dir: 1 | -1): Pane | undefined
   return undefined
 }
 
+// --- + pane: where it starts and what it begins with ------------------------------------------
+
+/** Where a new pane starts: where the pane being split stands, a directory the listing named, or the home of the host's user (a word, never a path). */
+export type Where = { kind: 'here' } | { kind: 'dir'; path: string } | { kind: 'home' }
+
+/** The other directories the where page offers, at most. */
+export const WHERE_DIRS = 5
+
+/**
+ * The where page's rows for a split of the pane: here first, then the host's other directories (from the listing's
+ * panes on that host whose directory the client was told, newest activity first, each once, five at most), then
+ * home. Directories only on a host that lists `cwd`, home only on one that lists `home`. Empty when there is
+ * nothing to ask: neither flag, or nothing but here.
+ */
+export function whereRows(m: Pick<Model, 'hosts' | 'panes'>, p: Pane): Where[] {
+  const host = hostOf(m, p)
+  const dirs: string[] = []
+  if (host?.cwd) {
+    const others = m.panes.filter((q) => q.host === p.host && q.writable && q.cwd !== p.cwd && splitDir(q.cwd)).sort((a, b) => b.activity - a.activity)
+    for (const q of others) if (!dirs.includes(q.cwd) && dirs.length < WHERE_DIRS) dirs.push(q.cwd)
+  }
+  if (!dirs.length && !host?.home) return []
+  return [{ kind: 'here' } as Where].concat(dirs.map((path) => ({ kind: 'dir', path })), host?.home ? [{ kind: 'home' }] : [])
+}
+
+/** A path from its tail when it is too long for the room: whole, else an ellipsis and the last segments that fit. */
+export function tailPath(path: string, maxPx: number, maxBytes = 1024): string {
+  const fits = (s: string) => textWidth(s) <= maxPx && byteLength(s) <= maxBytes
+  if (fits(path)) return path
+  const segs = path.split('/').filter((s) => s.length)
+  let out = ''
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const next = '/' + segs[i] + out
+    if (!fits('…' + next)) break
+    out = next
+  }
+  return '…' + (out || '/' + (segs[segs.length - 1] ?? ''))
+}
+
+/** A directory as a row or in a question: its letter, then its path from the tail. */
+function dirWords(path: string, maxPx: number, maxBytes: number): string {
+  const mark = dirMark({ cwd: path })
+  return mark + tailPath(path, maxPx - textWidth(mark), maxBytes - byteLength(mark))
+}
+
+export const HERE = 'here'
+export const HOME = '~ home'
+
+/** A where row's label: here with the directory the pane stands in (or that the client was told none), a directory with its letter, home as a word. */
+export function whereLabel(w: Where, p: Pane): string {
+  if (w.kind === 'home') return HOME
+  if (w.kind === 'dir') return dirWords(w.path, LIST_ROW_PX, LIST_ROW_BYTES)
+  const lead = `${HERE} · `
+  return lead + (p.cwd ? dirWords(p.cwd, LIST_ROW_PX - textWidth(lead), LIST_ROW_BYTES - byteLength(lead)) : 'where it stands')
+}
+
+export function wherePage(m: Model, p: Pane, rows: Where[]): Page {
+  return { kind: 'list', ...hint(m, `a pane beside ${paneName(p)} starts where? · ● pick · ×× back`), blocks: [], charts: [], items: rows.map((w) => whereLabel(w, p)), menu: [] }
+}
+
+/** What a new pane begins with: the host's shell, or one of the AI CLIs its host lists. */
+export type Start = 'shell' | Starter
+
+/** The start page's rows: the shell, then the host's starters; the last choice first. Empty when the host lists none: nothing to ask. */
+export function startRows(host: Host | undefined, last: Start | ''): Start[] {
+  if (!host?.start || !host.starters.length) return []
+  const rows: Start[] = ['shell' as Start].concat(host.starters)
+  return last && rows.includes(last) ? [last].concat(rows.filter((r) => r !== last)) : rows
+}
+
+export function startLabel(s: Start): string {
+  return s === 'shell' ? 'shell' : starterName(s)
+}
+
+export function startPage(m: Model, p: Pane, rows: Start[]): Page {
+  return { kind: 'list', ...hint(m, `the pane beside ${paneName(p)} begins with? · ● pick · ×× back`), blocks: [], charts: [], items: rows.map(startLabel), menu: [] }
+}
+
+/** The room a directory has in the split's question: the pick is named whole before the pane's name is. */
+const QUESTION_DIR_PX = 220
+
+/**
+ * The words of the split's confirmation, which name what will be made: the starter, the place, then the pane it is
+ * beside. With nothing asked (where is null, no start) it reads as it always has.
+ */
+export function splitQuestion(p: Pane, where: Where | null, start: Start | ''): string {
+  const what = start && start !== 'shell' ? `start ${starterName(start)}` : 'one more pane'
+  if (!where && !start) return `one more pane beside ${paneName(p)}?`
+  const place = !where ? '' : where.kind === 'here' ? ' here' : where.kind === 'home' ? ` in ${HOME}` : ` in ${tailPath(where.path, QUESTION_DIR_PX)}`
+  return `${what}${place}, beside ${paneName(p)}?`
+}
+
+/** The split's fields for a pick: `dir` for a directory, `home` for home, neither for here; `start` for an AI CLI, nothing for the shell. */
+export function splitFields(where: Where | null, start: Start | ''): { dir?: string; home?: true; start?: Starter } {
+  return {
+    ...(where?.kind === 'dir' ? { dir: where.path } : {}),
+    ...(where?.kind === 'home' ? { home: true as const } : {}),
+    ...(start && start !== 'shell' ? { start } : {}),
+  }
+}
+
+/** Whether the host, as the latest hosts call has it, still takes the pick: a directory needs `cwd` and the hub's shape, home needs `home`, a starter its word in the host's list. */
+export function stillOffered(host: Host | undefined, where: Where | null, start: Start | ''): boolean {
+  if (where?.kind === 'dir' && !(host?.cwd && splitDir(where.path))) return false
+  if (where?.kind === 'home' && !host?.home) return false
+  if (start && start !== 'shell' && !(host?.start && host.starters.includes(start))) return false
+  return true
+}
+
 /** The words of the close confirmation: the pane, or the session when the pane is its last. */
 export function closeQuestion(p: Pane): string {
   return p.last && p.session ? `end session ${p.session} on ${p.host}?` : `close ${paneName(p)} on ${p.host}?`
@@ -522,6 +669,12 @@ const BODY_W = CANVAS_W - 4
 /** The notice a pane page leads with: a question's or a permission's text, as the toast says it; nothing for the rest. */
 export function noticeLine(p: Pane): string {
   return needs(p) ? `${MARK[p.attention as Attention]} ${p.attentionText || WORDS[p.attention as Attention]}` : ''
+}
+
+/** The room the place has in the state: the state's, less the directory's letter in front of it. */
+export function placeRoom(p: Pick<Pane, 'cwd'>): number {
+  const l = dirLetter(p.cwd)
+  return STATE_W - INNER - (l ? textWidth(`${l} · `) : 0)
 }
 
 /** The state beside the title while nothing else is to say: the place, with read-only in front where the token cannot write. */

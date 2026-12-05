@@ -26,6 +26,10 @@ type View =
   | { kind: 'heard'; target: VoiceTarget }
   /** Cancel / Confirm for what is not an answer; Confirm runs the act. The pane it is about, when it is, so the question goes with the pane. */
   | { kind: 'ask'; question: string; act: () => Promise<void>; pane?: Pane }
+  /** + pane: where the new pane starts, the rows as they stood when the page opened. */
+  | { kind: 'where'; pane: Pane; rows: V.Where[] }
+  /** + pane: what it begins with, after the place (null: nothing was asked about it). */
+  | { kind: 'start'; pane: Pane; where: V.Where | null; rows: V.Start[] }
   /** The name for a new session on the host. */
   | { kind: 'session'; host: Host; dflt: string }
   /** The feed, whole or one pane's exchanges. */
@@ -142,8 +146,12 @@ export class App {
   /** Frames from a generated tone instead of the mic: the test harness, loopback only. */
   toneMic = false
   private toneTimer: ReturnType<typeof setInterval> | null = null
+  /** What a pane made from the glasses began with last, in this run of the app: that row leads the start page. Never stored. */
+  private lastStart: V.Start | '' = ''
   /** The phone pane is told which pane is open, for its reply box, and which one a mail from it would go to. */
   onPane: ((pane: Pane | null, mailTo: Pane | null) => void) | null = null
+  /** The phone pane is told the hosts as each hosts call lists them: it offers the brief answers setting where one takes the wish. */
+  onHosts: ((hosts: Host[]) => void) | null = null
 
   constructor(bridge: EvenAppBridge, log: (m: string, cls?: '' | 'ok' | 'bad' | 'trace') => void, trace: ((p: Page) => void) | null) {
     this.bridge = bridge
@@ -257,7 +265,10 @@ export class App {
     try {
       const [a, h] = await Promise.all([api.panes(), api.hosts().catch(() => null)])
       this.panes = parsePanes(a.body)
-      if (h) this.hosts = parseHosts(h.body)
+      if (h) {
+        this.hosts = parseHosts(h.body)
+        this.onHosts?.(this.hosts)
+      }
       for (const p of this.panes) {
         const have = this.attention.get(p.address)
         if (p.attention) {
@@ -276,6 +287,8 @@ export class App {
       // A pane that left the listing leaves the selection too; one that moved is followed, by its key.
       this.selected = this.selected.filter((key) => this.panes.some((p) => paneKey(p) === key))
       this.reconcile()
+      // The phone's to line draws the open pane's marks, which a listing may have changed.
+      this.aim()
       this.log(`GET panes ${a.status} ${this.panes.length} panes ${Date.now() - t0} ms`)
       if (!this.probed) {
         this.probed = true
@@ -293,7 +306,7 @@ export class App {
   /** The panes on screen: the open pane, or the columns. */
   private watched(): Pane[] {
     const v = this.top
-    if (v.kind === 'pane' || v.kind === 'answers' || v.kind === 'more' || v.kind === 'confirm' || v.kind === 'offer') return [v.pane]
+    if (v.kind === 'pane' || v.kind === 'answers' || v.kind === 'more' || v.kind === 'confirm' || v.kind === 'offer' || v.kind === 'where' || v.kind === 'start') return [v.pane]
     if ((v.kind === 'listen' || v.kind === 'heard') && v.target.kind !== 'session') return [v.target.pane]
     if (v.kind === 'split') return this.columns()
     return []
@@ -306,7 +319,8 @@ export class App {
 
   /** The phone's to line: the pane a reply goes to, and the pane a mail would. */
   private aim() {
-    this.onPane?.(this.focus() ?? null, this.mailTarget() ?? null)
+    const p = this.focus()
+    this.onPane?.(p ? this.current(p) : null, this.mailTarget() ?? null)
   }
 
   /** The pane a mail from the phone or the voice goes to: the sender of the received mail under the cursor on the mail page, else the open pane where its host holds mail. */
@@ -405,7 +419,8 @@ export class App {
     let echoed = false
     for (const p of pieces) {
       if (p.text === undefined && p.key === undefined) continue
-      const a = p.text !== undefined ? await api.text(pane.address, p.text) : await api.key(pane.address, p.key!)
+      // The wish for a brief answer goes with a text, never with a key: the key call cannot carry it.
+      const a = p.text !== undefined ? await api.text(pane.address, p.text, V.briefFor(this.hosts, pane, getSettings().brief)) : await api.key(pane.address, p.key!)
       echoed = a.status === 200 && this.took(pane, a, 'POST input')
       if (echoed) this.log(`POST input 200 ${a.body.length} chars`)
     }
@@ -572,7 +587,7 @@ export class App {
     if (e.sysEvent) {
       switch (sys) {
         case OsEventTypeList.CLICK_EVENT:
-          if (!['answers', 'confirm', 'more', 'ask', 'session'].includes(this.top.kind)) await this.onTap()
+          if (!['answers', 'confirm', 'more', 'ask', 'session', 'where', 'start'].includes(this.top.kind)) await this.onTap()
           break
         case OsEventTypeList.FOREGROUND_EXIT_EVENT:
           if (Date.now() - this.menuAt > MENU_CLOSE_MS) this.sleep()
@@ -923,6 +938,12 @@ export class App {
     } else if (v.kind === 'more') {
       const a = v.answers[idx]
       if (a) await this.push({ kind: 'confirm', pane: v.pane, answer: a })
+    } else if (v.kind === 'where') {
+      const w = v.rows[idx]
+      if (w) await this.askStart(v.pane, w)
+    } else if (v.kind === 'start') {
+      const s = v.rows[idx]
+      if (s) await this.askSplit(v.pane, v.where, s)
     } else if (v.kind === 'session') {
       if (idx === 0) await this.askSession(v.host, v.dflt)
       else if (idx === 1 && this.canSpeak && getSettings().voice) await this.beginVoice({ kind: 'session', host: v.host }, false)
@@ -1001,6 +1022,8 @@ export class App {
       case 'offer':
       case 'mail':
       case 'ask':
+      case 'where':
+      case 'start':
         return v.pane
       case 'messages':
         return v.about ?? undefined
@@ -1022,6 +1045,8 @@ export class App {
       case 'offer':
       case 'mail':
       case 'ask':
+      case 'where':
+      case 'start':
         return { ...v, pane: q }
       case 'messages':
         return { ...v, about: q }
@@ -1179,7 +1204,7 @@ export class App {
         }
         break
       case V.MENU.split:
-        if (v.kind === 'pane' && v.pane.writable) await this.push({ kind: 'ask', question: `one more pane beside ${paneName(v.pane)}?`, act: () => this.split(v.pane), pane: v.pane })
+        if (v.kind === 'pane' && v.pane.writable) await this.askWhere(this.current(v.pane))
         break
     }
   }
@@ -1276,12 +1301,42 @@ export class App {
     this.scheduleList(0)
   }
 
-  private async split(held: Pane) {
+  /** + pane, first page: where the new pane starts; a host with nothing to ask there goes on to what it begins with. */
+  private async askWhere(p: Pane) {
+    const rows = V.whereRows({ hosts: this.hosts, panes: this.panes }, p)
+    if (rows.length) await this.push({ kind: 'where', pane: p, rows })
+    else await this.askStart(p, null)
+  }
+
+  /** + pane, second page: what it begins with, where the host lists starters; else straight to the confirmation. */
+  private async askStart(p: Pane, where: V.Where | null) {
+    const rows = V.startRows(V.hostOf({ hosts: this.hosts }, p), this.lastStart)
+    if (rows.length) await this.push({ kind: 'start', pane: p, where, rows })
+    else await this.askSplit(p, where, '')
+  }
+
+  /** + pane, the confirmation, which names the pick; the pages it came from are left behind. */
+  private async askSplit(p: Pane, where: V.Where | null, start: V.Start | '') {
+    while (this.top.kind === 'start' || this.top.kind === 'where') this.stack.pop()
+    await this.push({ kind: 'ask', question: V.splitQuestion(p, where, start), act: () => this.split(p, where, start), pane: p })
+  }
+
+  private async split(held: Pane, where: V.Where | null, start: V.Start | '') {
     const p = this.current(held)
     try {
-      const a = await api.split(p.host, p.session, p.window, V.splitDirection(p))
+      // The pick was offered by an earlier hosts call: one the host no longer takes is not sent as something else.
+      if (!V.stillOffered(V.hostOf({ hosts: this.hosts }, p), where, start)) {
+        this.flash = { text: 'not offered there now', until: Date.now() + FLASH_MS }
+        this.later(FLASH_MS)
+        await this.redraw()
+        return
+      }
+      const fields = V.splitFields(where, start)
+      const a = await api.split(p.host, p.session, p.window, V.splitDirection(p), fields)
       const q = parseOne(a.body)
-      this.log(`split ${paneName(p)}`, 'ok')
+      if (start) this.lastStart = start
+      // The log names the kind of place and the starter's word, never the path.
+      this.log(`split ${paneName(p)}${fields.dir ? ' · dir' : fields.home ? ' · home' : ''}${fields.start ? ' · ' + fields.start : ''}`, 'ok')
       if (q) await this.showPane(q)
     } catch (e) {
       this.flash = { text: await this.failed(e, 'POST panes'), until: Date.now() + FLASH_MS }
@@ -1636,10 +1691,10 @@ export class App {
         if (m.flash) state = m.flash
         else if (r?.error) state = r.error
         // The state has room for a few words: the kind as the hub names it, after later.
-        else if (p.later) state = 'later' + (a ? ` · ${a.kind}` : '')
-        else if (a) state = V.WORDS[a.kind]
-        else if (this.offset > 0) state = `paused · ${this.offset} ${this.offset === 1 ? 'page' : 'pages'} up`
-        else state = r?.raw.length ? V.placeWord(p) : 'reading…'
+        else if (p.later) state = V.stateOf(p, 'later' + (a ? ` · ${a.kind}` : ''))
+        else if (a) state = V.stateOf(p, V.WORDS[a.kind])
+        else if (this.offset > 0) state = V.stateOf(p, `paused · ${this.offset} ${this.offset === 1 ? 'page' : 'pages'} up`)
+        else state = r?.raw.length ? V.stateOf(p, V.placeWord(p, V.placeRoom(p))) : 'reading…'
         return V.panePage(m, p, r, { offset: this.offset, reveal: this.reveal, state }, now)
       }
       case 'answers':
@@ -1660,6 +1715,10 @@ export class App {
         return V.messagesPage(m, this.shownTalk(), v.about, this.messagesRow, this.messagesStart, now)
       case 'mail':
         return V.mailPage(m, this.current(v.pane), this.mailbox, this.talk, this.mailRow, this.mailStart, now)
+      case 'where':
+        return V.wherePage(m, this.current(v.pane), v.rows)
+      case 'start':
+        return V.startPage(m, this.current(v.pane), v.rows)
       case 'session':
         return V.sessionPage(m, v.host.name, v.dflt, this.canSpeak && getSettings().voice)
     }

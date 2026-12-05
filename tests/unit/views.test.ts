@@ -2,17 +2,17 @@
 // about a pane is only what the hub said or what its output shows.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agentOf, type Mail, type Pane, type Talk } from '../../src/protocol.ts'
+import { agentOf, plainHost, type Host, type Mail, type Pane, type Talk } from '../../src/protocol.ts'
 import { BANNER_Y, LINE_H, MAX_BLOCKS, RULE_H } from '../../src/glasses.ts'
 import { choiceAnswer } from '../../src/answers.ts'
-import { DESK, INBOX_ROWS, LIST_ROWS, MENU, OFFER_BYTES, answersPage, askPage, canClose, canPark, closeQuestion, confirmPage, defaultSession, deskPane, endName, heardPage, hostLine, involves, listedHosts, mailBackTo, mailEntries, mailLayout, mailPage, messagesLayout, messagesPage, paneMenu, partnerOf, sessionName, sessionPage, splitDirection, underRows, inboxLabel, inboxLayout, inboxPage, inboxWindow, isWorking, listLayout, listPage, listWindow, listenPage, markOf, moreAnswersPage, neighbour, noticeRow, offerOf, offerPage, panePage, placeWord, rowLabel, selectedPanes, sorted, splitPage, stateWord, titleOf, turning, waiting, type Model } from '../../src/views.ts'
+import { DESK, INBOX_ROWS, LIST_ROWS, MENU, OFFER_BYTES, answersPage, askPage, canClose, canPark, closeQuestion, confirmPage, defaultSession, deskPane, endName, heardPage, hostLine, involves, listedHosts, mailBackTo, mailEntries, mailLayout, mailPage, messagesLayout, messagesPage, paneMenu, partnerOf, sessionName, sessionPage, splitDirection, underRows, inboxLabel, inboxLayout, inboxPage, inboxWindow, isWorking, listLayout, listPage, listWindow, listenPage, markOf, moreAnswersPage, neighbour, noticeRow, offerOf, offerPage, panePage, placeWord, rowLabel, selectedPanes, sorted, splitPage, stateWord, titleOf, turning, waiting, HERE, HOME, briefFor, byProject, dirMark, isDone, placeRoom, splitFields, splitQuestion, startLabel, startPage, startRows, stateOf, stillOffered, tailPath, whereLabel, wherePage, whereRows, type Model, type Where } from '../../src/views.ts'
 import { groupsOf } from '../../src/groups.ts'
 import { textWidth } from '../../src/text.ts'
 
 const NOW = 1_000_000
 
 function pane(path: string, extra: Partial<Pane> = {}): Pane {
-  const p = { address: 'alice-laptop/' + path, host: 'alice-laptop', path, writable: true, command: 'claude', title: '', alias: '', cwd: '', agent: '' as const, attention: '' as const, attentionAt: 0, attentionText: '', choices: [], activity: NOW - 30, moving: false, working: false, talk: [], mail: 0, later: false, laterAt: 0, id: '', session: 'w', window: 0, width: 80, height: 24, last: false, ...extra }
+  const p = { address: 'alice-laptop/' + path, host: 'alice-laptop', path, writable: true, command: 'claude', title: '', alias: '', cwd: '', agent: '' as const, attention: '' as const, attentionAt: 0, attentionText: '', choices: [], activity: NOW - 30, moving: false, working: false, talk: [], mail: 0, later: false, laterAt: 0, doneAt: 0, id: '', session: 'w', window: 0, width: 80, height: 24, last: false, ...extra }
   return { ...p, agent: extra.agent ?? agentOf(p.command, p.title), moving: extra.moving ?? (p.activity > 0 && NOW - p.activity <= 10) }
 }
 
@@ -117,16 +117,16 @@ test('a working pane is plain: its row and title are a quiet pane\'s but for the
 
 test('a named pane: the alias first, the program, then what the program says; the folder after the name while the line has room', () => {
   const review = pane('work/0.0', { alias: 'review', title: '✳ fixing the build', cwd: '/home/alice/src/muxway' })
-  assert.equal(rowLabel(review, NOW), '◌ review · /muxway · Claude · fixing the build · quiet 30s')
+  assert.equal(rowLabel(review, NOW), 'f ◌ review · /muxway · Claude · fixing the build · quiet 30s')
   // The title block is 356 px: this one is 395 with the folder, so the title goes without it.
   assert.equal(titleOf(review, groupsOf([review]), NOW), '◌ review · Claude · fixing the build')
   assert.equal(titleOf(review, groupsOf([review]), NOW, 400), '◌ review · /muxway · Claude · fixing the build')
   const notes = pane('work/1.0', { alias: 'notes', command: 'bash', title: 'notes.md', cwd: '/home/alice/src' })
-  assert.equal(rowLabel(notes, NOW), '◌ notes · /src · bash · notes.md · quiet 30s')
+  assert.equal(rowLabel(notes, NOW), `${dirMark(notes)}◌ notes · /src · bash · notes.md · quiet 30s`)
   assert.equal(titleOf(notes, groupsOf([notes]), NOW), '◌ notes · /src · bash · notes.md')
   // Without an alias a harness is the name, the folder after it, and what it says is its status.
   const build = pane('work/2.0', { title: '✳ build', cwd: '/home/alice/src/muxway' })
-  assert.equal(rowLabel(build, NOW), '◌ Claude · /muxway · build · quiet 30s')
+  assert.equal(rowLabel(build, NOW), 'f ◌ Claude · /muxway · build · quiet 30s')
   assert.equal(titleOf(build, groupsOf([build]), NOW), '◌ Claude · /muxway · build')
   // A status that repeats the name is left out; a title that says nothing gives none.
   assert.equal(rowLabel(pane('work/3.0', { alias: 'build', title: '✳ build' }), NOW), '◌ build · Claude · quiet 30s')
@@ -136,10 +136,10 @@ test('a named pane: the alias first, the program, then what the program says; th
   assert.equal(rowLabel(pane('work/4.0', { alias: 'review', title: '✳ fixing the build', writable: false }), NOW), '◌ review · Claude · fixing the build · quiet 30s · read-only')
   // The folder goes first when the line is too wide, in the row, the title and a column.
   const long = pane('work/5.0', { alias: 'review', title: '✳ ' + 'word '.repeat(12).trim(), cwd: '/home/alice/src/muxway' })
-  assert.equal(rowLabel(long, NOW), `◌ review · Claude · ${'word '.repeat(12).trim()} · quiet 30s`)
+  assert.equal(rowLabel(long, NOW), `f ◌ review · Claude · ${'word '.repeat(12).trim()} · quiet 30s`)
   assert.equal(titleOf(long, groupsOf([long]), NOW), `◌ review · Claude · ${'word '.repeat(12).trim()}`)
   assert.equal(titleOf(review, groupsOf([review]), NOW, 180), '◌ review · Claude · fixing the build')
-  assert.equal(rowLabel(long, NOW, 'on', true), `│ [x] ◌ review · Claude · ${'word '.repeat(12).trim()} · quiet 30s`)
+  assert.equal(rowLabel(long, NOW, 'on', true), `f │ [x] ◌ review · Claude · ${'word '.repeat(12).trim()} · quiet 30s`)
   // The inbox row keeps the name alone: the kind and the age matter more in its 63 bytes.
   assert.equal(inboxLabel({ ...review, attention: 'permission', attentionAt: NOW - 60 }, NOW), '★ review · Claude · needs permission · 1m')
 })
@@ -698,4 +698,196 @@ test('the desk: the focused pane as the listing has it, else the first of its pa
   assert.deepEqual(l.what.map((w) => w.kind), ['desk', 'host', 'pane', 'pane', 'pane', 'clear'])
   l = listLayout(model(panes), NOW)
   assert.deepEqual(l.what.map((w) => w.kind), ['host', 'pane', 'pane', 'pane'])
+})
+
+// --- the round of 2026-12-05: brief answers, the list by project, a turn that ended, where a new pane starts ---
+
+const ALICE: Host = { ...plainHost('alice-laptop'), later: true, close: true, keys: 2 }
+
+test('brief answers: the setting on, an AI CLI in the pane, a host that lists the flag; nothing else', () => {
+  const claude = pane('w/0.0')
+  const codex = pane('w/1.0', { command: 'codex' })
+  const shell = pane('w/2.0', { command: 'bash' })
+  const lists = [{ ...ALICE, brief: true }]
+  assert.equal(briefFor(lists, claude, true), true)
+  assert.equal(briefFor(lists, codex, true), true)
+  assert.equal(briefFor(lists, shell, true), false)
+  assert.equal(briefFor(lists, claude, false), false)
+  assert.equal(briefFor([ALICE], claude, true), false)
+  assert.equal(briefFor([], claude, true), false)
+  // Another host's flag is not this pane's.
+  assert.equal(briefFor([ALICE, { ...plainHost('bob-desktop'), brief: true }], claude, true), false)
+})
+
+test('the list by project: the rows of a directory adjacent inside a host, never across two, a pane without one last and unmarked', () => {
+  const mux = '/home/alice/src/muxway'
+  const app = '/home/alice/src/app'
+  const a = pane('w/0.0', { alias: 'a', cwd: mux })
+  const b = pane('w/1.0', { alias: 'b', cwd: app })
+  const none = pane('w/2.0', { alias: 'none' })
+  const c = pane('w/3.0', { alias: 'c', cwd: mux })
+  const d = pane('w/4.0', { alias: 'd', cwd: app })
+  assert.deepEqual(byProject([a, b, none, c, d]).map((p) => p.alias), ['a', 'c', 'b', 'd', 'none'])
+  assert.deepEqual(byProject([none, b, a]).map((p) => p.alias), ['b', 'a', 'none'])
+  assert.deepEqual(byProject([]), [])
+  // The exact path: a subdirectory is another project.
+  const web = pane('w/5.0', { alias: 'web', cwd: mux + '/web' })
+  assert.deepEqual(byProject([a, web, c]).map((p) => p.alias), ['a', 'c', 'web'])
+  // The same path on two hosts is two groups: each host's line has its own panes under it.
+  const other = { ...pane('w/0.0', { alias: 'far', cwd: mux }), host: 'bob-desktop', address: 'bob-desktop/w/0.0' }
+  const far2 = { ...pane('w/1.0', { alias: 'far2', cwd: app }), host: 'bob-desktop', address: 'bob-desktop/w/1.0' }
+  const far3 = { ...pane('w/2.0', { alias: 'far3', cwd: mux }), host: 'bob-desktop', address: 'bob-desktop/w/2.0' }
+  const m = model([a, b, none, c, d, other, far2, far3], { hosts: [ALICE, plainHost('bob-desktop')] })
+  const { items } = listLayout(m, NOW)
+  const names = items.map((r) => (r.startsWith('── ') ? r.split(' ')[1] : /[◌√] (\w+)/.exec(r)?.[1]))
+  assert.deepEqual(names, ['alice-laptop', 'a', 'c', 'b', 'd', 'none', 'bob-desktop', 'far', 'far3', 'far2'])
+  // The mark first on each row, the same letter down a project; none without a directory.
+  assert.deepEqual(items.map((r) => (r.startsWith('── ') ? '-' : /^([a-l]) /.exec(r)?.[1] ?? '')), ['-', 'f', 'f', 'd', 'd', '', '-', 'f', 'f', 'd'])
+  // Need still leads: the project of a pane that asks stands first, and the pane first in it.
+  const asks = { ...d, attention: 'permission' as const, attentionAt: NOW - 5 }
+  const led = listLayout(model([a, b, none, c, asks], { hosts: [ALICE] }), NOW).items.filter((r) => !r.startsWith('── ') && !r.startsWith('◆'))
+  assert.deepEqual(led.map((r) => /[◌★] (\w+)/.exec(r)?.[1]), ['d', 'b', 'a', 'c', 'none'])
+  // A reader is told no directory: its list is as it was.
+  const readers = [pane('w/0.0', { alias: 'a', writable: false }), pane('w/1.0', { alias: 'b', writable: false })]
+  assert.deepEqual(listLayout(model(readers, { hosts: [ALICE] }), NOW).items.slice(1), ['◌ a · Claude · quiet 30s · read-only', '◌ b · Claude · quiet 30s · read-only'])
+})
+
+test("the pane page's state leads with the directory's letter where the words leave room", () => {
+  const p = pane('work/1.0', { cwd: '/home/alice/src/muxway' })
+  assert.equal(stateOf(p, 'work/1.0'), 'f · work/1.0')
+  assert.equal(stateOf(p, 'needs permission'), 'f · needs permission')
+  assert.equal(stateOf(pane('work/1.0'), 'work/1.0'), 'work/1.0')
+  assert.equal(stateOf(p, 'a state of many words that fills the whole of the room it has'), 'a state of many words that fills the whole of the room it has')
+  // The place gives the letter its room: read-only goes alone sooner.
+  const reader = pane('a-session-with-a-long-name/12.3', { writable: false, cwd: '/srv/www' })
+  assert.ok(textWidth(stateOf(reader, placeWord(reader, placeRoom(reader)))) <= placeRoom(pane('x/0.0')))
+})
+
+test('a turn that ended: the check without the word on a named harness that neither waits nor works', () => {
+  const ended = pane('w/0.0', { doneAt: NOW - 120 })
+  assert.equal(isDone(ended), true)
+  assert.equal(markOf(ended, NOW), '√')
+  assert.equal(stateWord(ended, NOW), 'quiet 30s')
+  assert.equal(rowLabel(ended, NOW), '√ Claude · quiet 30s')
+  assert.equal(turning(listPage(model([ended]), NOW)), false)
+  // With attention: the waiting mark and its word, unchanged, whatever the kind.
+  const waits = pane('w/0.0', { doneAt: NOW - 120, attention: 'done', attentionAt: NOW - 120 })
+  assert.equal(isDone(waits), false)
+  assert.equal(rowLabel(waits, NOW), '√ Claude · done')
+  assert.equal(rowLabel(pane('w/0.0', { doneAt: NOW - 120, attention: 'permission' }), NOW), '★ Claude · needs permission')
+  assert.equal(rowLabel(pane('w/0.0', { doneAt: NOW - 120, attention: 'idle' }), NOW), '○ Claude · idle')
+  // Working: the turning mark.
+  const works = pane('w/0.0', { doneAt: NOW - 120, activity: NOW - 2 })
+  assert.equal(isDone(works), false)
+  assert.equal(stateWord(works, NOW), 'working')
+  assert.equal(isDone(pane('w/0.0', { doneAt: NOW - 120, working: true })), false)
+  // Parked: zz and nothing else.
+  const parked = pane('w/0.0', { doneAt: NOW - 120, later: true, laterAt: NOW - 60 })
+  assert.equal(isDone(parked), false)
+  assert.equal(rowLabel(parked, NOW), 'zz Claude · later')
+  // No harness, or no done_at: as before.
+  assert.equal(rowLabel(pane('w/0.0', { command: 'bash', doneAt: NOW - 120 }), NOW), '◌ bash · quiet 30s')
+  assert.equal(rowLabel(pane('w/0.0'), NOW), '◌ Claude · quiet 30s')
+  // It calls for nothing: not waiting, not in the inbox's count, in its place among the quiet.
+  assert.deepEqual(waiting([ended]), [])
+  const asks = pane('w/1.0', { attention: 'permission', attentionAt: NOW - 5 })
+  assert.deepEqual(sorted([ended, asks]).map((p) => p.path), ['w/1.0', 'w/0.0'])
+  assert.equal(titleOf(ended, groupsOf([ended]), NOW), '√ Claude')
+})
+
+test('where a new pane starts: here, the host\'s other directories newest first, five at most, home; only by the host\'s flags', () => {
+  const mux = '/home/alice/src/muxway'
+  const here = pane('w/0.0', { cwd: mux })
+  const dir = (n: number, extra: Partial<Pane> = {}) => pane(`w/${n}.0`, { cwd: `/home/alice/src/p${n}`, activity: NOW - 100 * n, ...extra })
+  const others = [1, 2, 3, 4, 5, 6, 7].map((n) => dir(n))
+  const full = { ...ALICE, cwd: true, home: true }
+  const m = (hosts: Host[], panes: Pane[]) => ({ hosts, panes })
+  const rows = whereRows(m([full], [here, ...others.slice().reverse()]), here)
+  assert.deepEqual(rows, [{ kind: 'here' }, ...[1, 2, 3, 4, 5].map((n) => ({ kind: 'dir', path: `/home/alice/src/p${n}` })), { kind: 'home' }])
+  assert.ok(rows.length <= 7)
+  // Each directory once; the pane's own is here and not again; a parked pane's is among them.
+  const twice = whereRows(m([full], [here, dir(1), dir(1, { address: 'alice-laptop/w/9.0' }), pane('w/8.0', { cwd: mux }), dir(2, { later: true })]), here)
+  assert.deepEqual(twice.map((w) => (w.kind === 'dir' ? w.path : w.kind)), ['here', '/home/alice/src/p1', '/home/alice/src/p2', 'home'])
+  // Only the panes of that host the token may type into, and only paths of the hub's shape.
+  const far = { ...dir(3), host: 'bob-desktop', address: 'bob-desktop/w/3.0' }
+  const odd = [dir(4, { writable: false }), dir(5, { cwd: '/a/../b' }), dir(6, { cwd: '/' }), dir(7, { cwd: '/srv/www/' })]
+  assert.deepEqual(whereRows(m([full], [here, far, ...odd]), here), [{ kind: 'here' }, { kind: 'home' }])
+  // The flags: cwd alone offers the directories; home alone offers home; cwd with nothing but here, and neither, ask nothing.
+  assert.deepEqual(whereRows(m([{ ...ALICE, cwd: true }], [here, dir(1)]), here).map((w) => w.kind), ['here', 'dir'])
+  assert.deepEqual(whereRows(m([{ ...ALICE, home: true }], [here, dir(1)]), here).map((w) => w.kind), ['here', 'home'])
+  assert.deepEqual(whereRows(m([{ ...ALICE, cwd: true }], [here]), here), [])
+  assert.deepEqual(whereRows(m([ALICE], [here, dir(1)]), here), [])
+  assert.deepEqual(whereRows(m([], [here, dir(1)]), here), [])
+  // The rows: here with where the pane stands, a directory with its letter, home as a word and never a path.
+  assert.equal(whereLabel({ kind: 'here' }, here), 'here · f /home/alice/src/muxway')
+  assert.equal(whereLabel({ kind: 'here' }, pane('w/0.0')), 'here · where it stands')
+  assert.equal(whereLabel({ kind: 'dir', path: '/home/alice/src/app' }, here), 'd /home/alice/src/app')
+  assert.equal(whereLabel({ kind: 'home' }, here), '~ home')
+  const page = wherePage(model([here]), here, rows)
+  assert.equal(page.kind, 'list')
+  assert.equal(page.items.length, 7)
+  assert.equal(page.items[0], 'here · f /home/alice/src/muxway')
+  assert.equal(page.items[6], HOME)
+  assert.ok(page.items[0].startsWith(HERE))
+  // A long path is drawn from its tail, within the OS list's row.
+  const deep = '/home/alice/' + 'a-long-segment/'.repeat(8) + 'the-end'
+  const label = whereLabel({ kind: 'dir', path: deep }, here)
+  assert.ok(label.endsWith('/the-end') && label.includes('…/'), label)
+  assert.ok(textWidth(label) <= 490 && new TextEncoder().encode(label).length <= 63, label)
+  assert.equal(tailPath('/srv/www', 400), '/srv/www')
+  assert.equal(tailPath('/a/b/' + 'x'.repeat(100), 100), '…/' + 'x'.repeat(100))
+})
+
+test('what a new pane begins with: the shell and the host\'s starters, the last choice first; nothing to ask without them', () => {
+  const host = { ...ALICE, start: true, starters: ['claude', 'codex', 'agy'] as Host['starters'] }
+  assert.deepEqual(startRows(host, ''), ['shell', 'claude', 'codex', 'agy'])
+  assert.deepEqual(startRows(host, 'codex'), ['codex', 'shell', 'claude', 'agy'])
+  assert.deepEqual(startRows(host, 'shell'), ['shell', 'claude', 'codex', 'agy'])
+  // A last choice the host does not list changes nothing.
+  assert.deepEqual(startRows(host, 'gemini'), ['shell', 'claude', 'codex', 'agy'])
+  assert.deepEqual(startRows({ ...host, starters: [] }, ''), [])
+  assert.deepEqual(startRows({ ...host, start: false }, ''), [])
+  assert.deepEqual(startRows(undefined, ''), [])
+  assert.deepEqual(['shell', 'claude', 'agy'].map((s) => startLabel(s as never)), ['shell', 'Claude', 'Antigravity'])
+  const p = pane('w/0.0', { alias: 'build' })
+  assert.deepEqual(startPage(model([p]), p, startRows(host, 'claude')).items, ['Claude', 'shell', 'Codex', 'Antigravity'])
+})
+
+test('the split: the confirmation names the pick, and the body carries its fields and no other', () => {
+  const p = pane('w/0.0', { alias: 'build', cwd: '/home/alice/src/muxway' })
+  const dir: Where = { kind: 'dir', path: '/home/alice/src/other' }
+  assert.equal(splitQuestion(p, null, ''), 'one more pane beside build?')
+  assert.equal(splitQuestion(p, { kind: 'here' }, ''), 'one more pane here, beside build?')
+  assert.equal(splitQuestion(p, dir, ''), 'one more pane in /home/alice/src/other, beside build?')
+  assert.equal(splitQuestion(p, { kind: 'home' }, 'shell'), 'one more pane in ~ home, beside build?')
+  assert.equal(splitQuestion(p, dir, 'claude'), 'start Claude in /home/alice/src/other, beside build?')
+  assert.equal(splitQuestion(p, { kind: 'here' }, 'codex'), 'start Codex here, beside build?')
+  assert.equal(splitQuestion(p, null, 'agy'), 'start Antigravity, beside build?')
+  assert.equal(splitQuestion(p, null, 'shell'), 'one more pane, beside build?')
+  const deep: Where = { kind: 'dir', path: '/home/alice/' + 'a-long-segment/'.repeat(8) + 'the-end' }
+  assert.ok(/^start Claude in …\/\S*the-end, beside build\?$/.test(splitQuestion(p, deep, 'claude')), splitQuestion(p, deep, 'claude'))
+  assert.equal(askPage(model([p]), splitQuestion(p, dir, 'claude')).hint, 'start Claude in /home/alice/src/other, beside build? · ×× back')
+  // dir for a directory, home for home, neither for here; start for an AI CLI, nothing for the shell. dir and home never together.
+  assert.deepEqual(splitFields(null, ''), {})
+  assert.deepEqual(splitFields({ kind: 'here' }, 'shell'), {})
+  assert.deepEqual(splitFields(dir, ''), { dir: '/home/alice/src/other' })
+  assert.deepEqual(splitFields({ kind: 'home' }, ''), { home: true })
+  assert.deepEqual(splitFields(dir, 'claude'), { dir: '/home/alice/src/other', start: 'claude' })
+  assert.deepEqual(splitFields({ kind: 'home' }, 'codex'), { home: true, start: 'codex' })
+  for (const w of [null, { kind: 'here' }, dir, { kind: 'home' }] as (Where | null)[]) {
+    const f = splitFields(w, 'claude')
+    assert.ok(!('dir' in f && 'home' in f))
+  }
+  // At the send the host's flags are read again: a pick it no longer takes is not sent.
+  const full = { ...ALICE, cwd: true, home: true, start: true, starters: ['claude'] as Host['starters'] }
+  assert.equal(stillOffered(full, dir, 'claude'), true)
+  assert.equal(stillOffered(full, { kind: 'home' }, 'shell'), true)
+  assert.equal(stillOffered(ALICE, null, ''), true)
+  assert.equal(stillOffered(ALICE, { kind: 'here' }, 'shell'), true)
+  assert.equal(stillOffered({ ...full, cwd: false }, dir, ''), false)
+  assert.equal(stillOffered({ ...full, home: false }, { kind: 'home' }, ''), false)
+  assert.equal(stillOffered({ ...full, starters: [] }, null, 'claude'), false)
+  assert.equal(stillOffered({ ...full, start: false }, null, 'claude'), false)
+  assert.equal(stillOffered(full, { kind: 'dir', path: '/a/../etc' }, ''), false)
+  assert.equal(stillOffered(undefined, dir, ''), false)
 })

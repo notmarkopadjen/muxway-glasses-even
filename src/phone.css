@@ -20,3 +20,12 @@ button:active { background: var(--fg); color: var(--bg); }
 label.check { display: flex; align-items: center; gap: 8px; } label.check input { width: auto; }
 #log { max-height: 220px; overflow: auto; color: var(--dim); } #log .ok { color: var(--fg); } #log .bad { color: var(--bad); } #log .trace { opacity: 0.7; }
 .hint { color: var(--dim); }
+[hidden] { display: none !important; }
+/* A directory's mark: the guideline's table (core docs/ui-guideline.md, 1.5), the dark set on amber and green, the paper set on paper. */
+:root, :root[data-theme='amber'], :root[data-theme='green'] { --d0: #ffc247; --d1: #e8e24a; --d2: #9ee04a; --d3: #4ad07a; --d4: #3fd6b0; --d5: #3ad6ff; --d6: #4aa8ff; --d7: #7a8cff; --d8: #b07aff; --d9: #e36bd8; --d10: #ff7ab0; --d11: #c8a06a; }
+:root[data-theme='paper'] { --d0: #8a6b00; --d1: #6f6a00; --d2: #4e7a12; --d3: #0b5d2a; --d4: #0a5f55; --d5: #0b5f73; --d6: #0b4f8a; --d7: #33408f; --d8: #5b2d8a; --d9: #8a2a7a; --d10: #9a2a55; --d11: #6b4f1f; }
+.dir { margin-right: 4px; }
+.d0 { color: var(--d0); } .d1 { color: var(--d1); } .d2 { color: var(--d2); } .d3 { color: var(--d3); } .d4 { color: var(--d4); } .d5 { color: var(--d5); }
+.d6 { color: var(--d6); } .d7 { color: var(--d7); } .d8 { color: var(--d8); } .d9 { color: var(--d9); } .d10 { color: var(--d10); } .d11 { color: var(--d11); }
+/* A turn that ended: the check in an outlined chip in the full ink, never filled. */
+.chip { display: inline-block; border: 1px solid var(--fg); color: var(--fg); padding: 0 4px; margin-right: 6px; line-height: 1.2; }

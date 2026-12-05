@@ -143,7 +143,9 @@ export const api = {
   /** The last rows, unwrapped (width 400): the glasses wrap by pixels themselves. */
   pane: (address: string, etag: string) => call('GET', `/v1/panes/${at(address)}?` + screen(), { etag }),
   /** A piece of input, with the screen once it landed: 200 with the rows as a read gives them, 204 from a hub before the echo. */
-  text: (address: string, text: string) => call('POST', `/v1/panes/${at(address)}/input?read=1&` + screen(), { body: JSON.stringify({ text }) }),
+  /** `brief` is the wish for a short answer: with a text only, and only where the caller found the host lists the flag. */
+  text: (address: string, text: string, brief = false) =>
+    call('POST', `/v1/panes/${at(address)}/input?read=1&` + screen(), { body: JSON.stringify(brief ? { text, brief: true } : { text }) }),
   key: (address: string, key: string) => call('POST', `/v1/panes/${at(address)}/input?read=1&` + screen(), { body: JSON.stringify({ key }) }),
   /** A question's choice back to the process that asked; nothing is typed into the pane. */
   answer: (address: string, choice: string) => call('POST', `/v1/panes/${at(address)}/answer`, { body: JSON.stringify({ choice }) }),
@@ -161,9 +163,9 @@ export const api = {
   mail: (address: string, text: string) => call('POST', `/v1/panes/${at(address)}/mail`, { body: JSON.stringify({ text }) }),
   /** Closes the pane on its host. */
   close: (address: string) => call('POST', `/v1/panes/${at(address)}/close`, { body: '{}' }),
-  /** One more pane in the window, beside (h) or below (v); the new pane comes back. */
-  split: (host: string, session: string, window: number, direction: 'h' | 'v') =>
-    call('POST', `/v1/windows/${at(host)}/${at(session)}/${window}/panes`, { body: JSON.stringify({ direction }), json: true }),
+  /** One more pane in the window, beside (h) or below (v), started where and with what the fields say (none: where the split pane stands, with the shell); the new pane comes back. */
+  split: (host: string, session: string, window: number, direction: 'h' | 'v', fields: { dir?: string; home?: true; start?: string } = {}) =>
+    call('POST', `/v1/windows/${at(host)}/${at(session)}/${window}/panes`, { body: JSON.stringify({ direction, ...fields }), json: true }),
   /** A new session on the host; its first pane comes back. */
   session: (host: string, name: string) => call('POST', `/v1/hosts/${at(host)}/sessions`, { body: JSON.stringify({ name }), json: true }),
   /** Whether the hub has a transcriber: 204, or 404 which the caller reads as no. */
