@@ -42,7 +42,15 @@ stateDiagram-v2
     Pane --> Mail: menu, Mail
     Pane --> Split: menu, Beside
     Pane --> Pane: menu, Next or Previous pane
-    Pane --> Confirm: menu, Close pane, + pane
+    Pane --> Confirm: menu, Close pane
+    Pane --> Where: menu, + pane (the host has something to ask)
+    Pane --> Start: menu, + pane (only starters to ask)
+    Pane --> Confirm: menu, + pane (nothing to ask)
+    Where --> Start: a pick, the host lists starters
+    Where --> Confirm: a pick, no starters
+    Start --> Confirm: shell or an AI CLI
+    Where --> Pane: double tap
+    Start --> Where: double tap
     Pane --> Answers: tap (writable)
     PaneS --> Answers: tap (writable)
     PaneI --> Answers: tap (writable)
@@ -79,9 +87,9 @@ before the hub has said so.
   ◆ inbox · 2 waiting
   » messages · mail 3
   ── alice-laptop · online · + session ──
-  [x] ★ build · /muxway · Claude · needs permission
-  [x] √ bash · tests · done
-> │ [ ] ◌ tail · logs · mail 1 · active
+  f [x] ★ build · /muxway · Claude · needs permission
+  f [x] √ review · /muxway · Claude · quiet 4m
+> d │ [ ] ◌ tail · /app · logs · mail 1 · active
   │ [ ] ◐ Codex · api · working
   ── bob-desktop · nothing exposed ──
   → open 2 side by side
@@ -95,7 +103,8 @@ is in the listing, with ` · + session` where its agent starts sessions
 (a tap on the line asks for a [new session](#new-panes-and-sessions));
 offline hosts are named in the hint, `○ carol-pc offline`, and spend no
 row. Under its line, one row per pane, those that need you first, the
-panes parked for later last, then by address: the mark (`★` asks a
+panes parked for later last, then by address, and then **gathered by
+project** (below): the directory's letter, the mark (`★` asks a
 question or needs permission, `√` done, `○` idle, `◐` turning while the
 pane works, `◌` nothing reported, `zz` parked for
 [later](notifications.md#later)), the name, its mail, the folder, the
@@ -123,6 +132,30 @@ show none. It is in only while the whole row fits its width, so a long
 codename costs the folder before the state word is cut. The place,
 `host/session/window.pane`, has no room in a row of 63 bytes: the host
 is its line, and the [pane page](#the-pane) shows the rest.
+
+**By project.** Inside a host the rows of one directory stand
+together, as on every client (the core's guideline, §1.3: the exact
+path of the listing's `cwd`, so two subdirectories of a repository are
+two projects, and never across hosts: each host's line has its own
+panes under it). A directory stands where the first of its panes stood
+in the order above, so the project of a pane that needs you leads and
+that pane leads it; the panes without a directory (a pane the token
+may not write, a pane outside the host's preview roots, an older
+agent) come last. The nine rows leave none for a heading, so the
+project is said on the rows: each starts with the directory's **mark**,
+the letter `a`…`l`, where the other clients draw a bar in a hue. The
+letter is the entry of the guideline's table of twelve (§1.5), worked
+out from the path alone, FNV-1a over its bytes, `mod 12`, so the
+glasses and the web agree with nothing stored: `/home/alice/src/muxway`
+is entry 5, `cyan` on the web and `f` here. A pane without a directory
+has no letter and its row starts where it always did. The glasses read
+no pinned colours (`GET /v1/colours` is never asked): a directory its
+owner pinned another colour on elsewhere keeps the formula's letter
+here. The letter goes before the group's bar and the selection's box;
+the folder after the name is kept, and says the directory in words. A
+talk group whose panes are in two directories is split by the
+gathering, each of its rows keeping the bar. *Next pane* and the
+columns keep the order they had: need first, across hosts.
 
 The first row is the **desk** while the hub holds one, `» desk · build`:
 the view the owner's other clients share (the web and the phone write
@@ -152,6 +185,7 @@ what is known:
 |---|---|
 | a question or a permission | `asks a question`, `needs permission` |
 | done, idle | `done`, `idle` |
+| nothing now, but a harness's turn ended and it has not worked since (`done_at`) | the quiet word, `quiet 4m`, behind the check `√` instead of `◌` ([a turn that ended](notifications.md#a-turn-that-ended)) |
 | later, the owner's own mark | `later`, and whatever waits underneath after it: `later · needs permission` |
 | a harness: working, in its last event, or its screen changed in the last ten seconds; or idle while the screen still moves | `working` |
 | any other program, and the pane wrote something in the last ten seconds | `active` |
@@ -175,7 +209,9 @@ nothing is rebuilt). The marks are of one size and were found on the
 device, whose font draws no check, no ring and no flag: `√` is done,
 `◌` is a pane with nothing reported, and the inbox's `◆` stands where
 other clients fly a flag. A waiting pane is marked (`★`, `√`, `○`) and
-listed first.
+listed first. The check has two readings, told apart by the word since
+a row has one brightness: `√ … · done` waits for you, `√ … · quiet 4m`
+is a harness whose turn ended and whose notice was already looked at.
 
 The list is drawn by the app, nine rows at a time in one block at the
 font's pitch, with a **cursor**, `>`, before the row it is on; the
@@ -305,7 +341,11 @@ hub names it (`later · permission`: the state has room for a few words),
 else, while the pane follows at the bottom, its **place**,
 `work/1.0` (the host is the list's line; `read-only · work/1.0` on a
 pane the token cannot write, `read-only` alone when both do not fit),
-`paused · 2 pages up`, `reading…`, or the error (`host offline`, `no
+`paused · 2 pages up`, `reading…`, or the error. The state leads with
+the **directory's letter** where the words leave it room, `f ·
+work/1.0`, `f · needs permission`: the mark the list's rows start
+with, where the web tints the header; a flash and an error are said
+alone. The error reads (`host offline`, `no
 connection`, `not found`); after an answer the state flashes what
 happened for a few seconds (`sent y, Enter`, `read only`), and after
 the menu's Later or Wake `parked` or `woken`. For a question or a
@@ -345,9 +385,10 @@ input box is not drawn; what it holds is the first answer.
   whose host closes panes (`hosts[].close`), through `close build on
   alice-laptop?`, or `end session work on alice-laptop?` for the last
   pane of its session, then back to the list; **+ pane** on a writable
-  pane, through `one more pane beside build?`: the window is split
-  beside on a pane twice as wide as tall, below otherwise, the web's
-  rule, and the new pane opens.
+  pane, which asks [where it starts and what it begins
+  with](#new-panes-and-sessions) where the host has something to ask,
+  then confirms: the window is split beside on a pane twice as wide as
+  tall, below otherwise, the web's rule, and the new pane opens.
 - **Double tap** goes back where the pane was opened from: the columns
   or the list.
 
@@ -401,6 +442,80 @@ sequenceDiagram
 as on the web: the list orders a host's panes by need, so a window's
 panes are not neighbours, and a row per window would cost the rows the
 glasses do not have; the pane page knows its window.
+
+**Where it starts.** On a host that says a split may name a place
+(`hosts[].cwd`, `hosts[].home`), *+ pane* first asks where, on one page
+of rows, seven at most:
+
+```
+here · f /home/alice/src/muxway
+d /home/alice/src/app
+l /srv/www
+~ home
+a pane beside build starts where? · ● pick · ×× back
+```
+
+- **here** first: where the pane being split stands, with its
+  directory when the client was told it and `here · where it stands`
+  when it was not. It sends nothing with the split, which is how *+
+  pane* always worked.
+- **the host's other directories**, on a host that lists `cwd`: the
+  directories of that host's panes the token may type into (the only
+  ones whose directory the listing gives), newest `activity` first,
+  each once, **five at most**, each drawn as a folder is on the glass:
+  the letter, then the path, from its tail when it is long (`d
+  …/src/app`). The directories are the host's, not the window's.
+- **`~ home`** last, on a host that lists `home`: the home directory
+  of the host's user, a word and never a path; the client is not told
+  where it is.
+
+A host with neither flag, or with `cwd` and nothing but *here* to
+offer, is asked nothing. The glasses keep no list of last picks: the
+listing's directories are what this page has room for.
+
+**What it begins with.** Where the host lists starters (`hosts[].start`
+and at least one word in `hosts[].starters`, the AI CLIs its agent
+found installed), a second page asks: `shell`, then the installed ones
+by name (*Claude*, *Codex*, *Antigravity*, *Gemini*, *Copilot*,
+*OpenCode*); the choice made last since the app started stands first
+(kept in memory, nowhere else). The host's agent makes the pane with
+the host's shell and types the starter's word and `Enter` itself:
+nothing the glasses wrote reaches the pane.
+
+**The confirmation** names the pick, in the hint, with Cancel first:
+`start Claude in …/src/app, beside build?`, `one more pane in ~ home,
+beside build?`, `one more pane here, beside build?`; on a host that
+was asked nothing it reads as it always has, `one more pane beside
+build?`. A double tap on the start page goes back to the where page,
+on the where page to the pane; from the confirmation, to the pane.
+
+```mermaid
+sequenceDiagram
+    participant G as Glasses app
+    participant H as Hub
+    participant A as Host agent
+    Note over G: + pane · d …/src/app · Claude · Confirm
+    G->>H: POST /v1/windows/alice-laptop/work/1/panes {"direction": "h", "dir": "/home/alice/src/app", "start": "claude"}
+    H->>A: split {direction, path, start}
+    A->>A: the path resolved under its preview roots, the pane made, claude and Enter typed
+    A-->>H: the pane
+    H-->>G: 201 {"pane": {…}}
+    G->>G: the new pane opens
+```
+
+| The pick | In the body beside `direction` |
+|---|---|
+| *here* | nothing |
+| a directory | `"dir": "<the listing's path>"` |
+| *home* | `"home": true` |
+| *shell*, or no start page | nothing |
+| an AI CLI | `"start": "<its word>"` |
+
+`dir` and `home` are one pick and never go together. The host's flags
+are read again at the send: a pick the host no longer offers is said,
+`not offered there now`, and nothing is sent. The hub's refusal of a
+directory outside the host's roots or a starter it does not list
+(`400 bad_input`) reads `refused by the hub`, and nothing is made.
 
 **+ session** is a tap on a host's line that carries it, for a host
 whose agent starts sessions (`hosts[].sessions`). The name page offers
@@ -571,6 +686,26 @@ page is refused; the device itself says nothing.
 - A close, a split and a session each pass Cancel / Confirm and the
   hub's write grant, pane mark and host flags; the hub's one creation
   or close per two seconds reads `locked out, wait`.
+- Where a new pane starts and what it begins with are **picked, never
+  written**: a directory the listing named, the word home, or one of
+  the protocol's six starter words that the host also lists. Nothing
+  said or typed reaches the split. A directory is offered and sent only
+  when it has the shape the hub asks of a `dir` (absolute, no empty,
+  `.` or `..` segment, no control character, 1024 bytes at most), each
+  field only to a host that lists its flag, and the host resolves the
+  path under its own preview roots. A proxy that claims the flags,
+  lists starters that are no words and names directories the host
+  never gave gets one row for the one real word, and the pick it
+  tempted earns the hub's `400`: no pane is made (S79).
+- A pane's directory is **text**: hashed for its letter, compared for
+  the grouping, drawn from its tail, never opened or completed. It is
+  kept as the listing gave it or not at all: a `cwd` with a control
+  character, an empty segment or more than 1024 bytes is no directory,
+  so no letter, no folder and no row on the where page (S50). The hub
+  gives `cwd` only for a pane the token may write, so a reader's list
+  has no letters and is in the order it always had (S51). The log
+  names a split's place by its kind (`dir`, `home`) and the starter by
+  its word, never a path.
 - The host lines come from the hosts call and the listing, never from
   a title; a host the hosts call did not name is drawn from its panes.
 - Rows are clamped by pixels before they reach the firmware, so a

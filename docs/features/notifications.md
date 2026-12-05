@@ -57,6 +57,55 @@ sequenceDiagram
 Out of scope, each its own feature later: notifications while the app is
 not open (an Even Hub app runs only while open), and sounds.
 
+## A turn that ended
+
+A notice looked at is not a turn answered. A harness that ended its
+turn raises `done` (or `idle`, a question, a permission); a key typed
+into the pane from any client clears that attention, and the harness
+still waits for its owner. The host keeps when the turn ended and the
+listing carries it as `done_at`, beside the attention or without it,
+until the harness works again (the core's notifications feature, *A
+turn that ended*).
+
+The glasses draw it as one more state between waiting and quiet: a
+**named harness** that neither waits nor works and whose listing
+carries `done_at` keeps the check, `√`, where a pane with nothing
+reported has `◌`.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> quiet: ◌ quiet 4m
+    quiet --> working: ◐ ◑ working
+    working --> waiting: √ done (or ○ idle, ★), listed first, a banner
+    waiting --> ended: a key into the pane: √ quiet 4m
+    ended --> working: the harness works again
+    waiting --> working: an answer is submitted
+```
+
+| The listing says | The row |
+|---|---|
+| attention `done` (with or without `done_at`) | `√ Claude · /muxway · done`, among the waiting, in the inbox |
+| `done_at`, no attention, a harness that is still | `√ Claude · /muxway · quiet 4m`, among the quiet |
+| `done_at`, and the harness works (its event, or its screen moves) | `◐ Claude · /muxway · working` |
+| `done_at` on a parked pane | `zz Claude · /muxway · later` |
+| `done_at` on a shell or any program that is no harness | `◌ bash · quiet 4m`, as before |
+| no `done_at` (an agent before 2026-12-04) | `◌ Claude · /muxway · quiet 4m`, as before |
+
+It calls for nothing: no banner, no row in the inbox, no count in the
+hint, no place in the order, and *Go to* does not take it.
+
+**The two checks are told apart by the word, not by the grey.** The
+guideline has the waiting check in a filled chip and the quiet one in
+an outlined chip; the owner's choice for the glass was the quiet one in
+the dim grey. The list's rows are one text container, and a container
+has one brightness ([screens](screens.md)); a dimmer mark would need a
+container of its own, which is a different page for the firmware
+whenever a turn ends. So the waiting pane says `done` and stands first,
+and the quiet one says how long it has been still. The
+[phone pane](phone-pane.md) has the room: its *to* line draws the
+outlined chip.
+
 ## Later
 
 **Later** is the owner's own mark on a pane, kept by the host's agent
@@ -117,3 +166,8 @@ stateDiagram-v2
   and set nothing at all (S65).
 - A failed poll waits five seconds and doubles up to a minute; `401`
   forgets the token and stops.
+- `done_at` is read as a number and compared with nothing but zero: a
+  string, a negative number and a list are no time, and a time ahead of
+  the clock counts as now (S78). Nothing is ever sent for it, and it
+  cannot raise a banner or put a pane into the inbox, whatever a hub
+  says.

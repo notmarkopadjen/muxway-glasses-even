@@ -18,6 +18,7 @@ Setting the hub and the token here is the last step of the
 | text | Latin-1 (default: every glyph the font has) or Unicode |
 | Claude Code lens | on by default; see [lenses](lenses.md) |
 | Spoken replies | on by default; offered on the glasses when the hub has a transcriber; see [spoken replies](spoken-replies.md) |
+| brief answers | on by default; a text sent to a pane that runs an AI CLI asks for a short answer; shown only while a host of the hub lists the flag (read by **test**, and by the glasses with every listing); see [brief answers](brief-answers.md) |
 | theme | amber (the default, as on every client), green or paper: the core's tokens (`docs/ui-guideline.md` §1.5) for the phone pane; the glasses are four greys and have no theme. The select applies at once; save keeps it |
 | trace | off by default; on, the log keeps what the app did with every gesture and timer (below), four hundred lines instead of forty. Saved with the rest; takes effect on save |
 
@@ -39,7 +40,14 @@ status line says `settings in the URL are ignored here`.
 
 A text box for the pane that is open on the glasses; the line above it
 names that pane, or says to open one first, and names the pane a mail
-would go to (`mail to review`). **send ⏎** posts the text and then
+would go to (`mail to review`). The phone has the colour the glass
+lacks, so the line leads with the two marks the glasses can only spell:
+`▌` in the hue of the pane's directory, the entry of the core's table
+(`docs/ui-guideline.md` §1.5) that the glasses draw as a letter, in the
+dark set on amber and green and the paper set on paper; and `✓` in an
+outlined chip, the ink's border and no ground, for a pane whose
+[turn ended](notifications.md#a-turn-that-ended). A pane without a
+directory, and one in any other state, has neither. **send ⏎** posts the text and then
 `Enter`; **type only** posts the text alone. Control characters are
 removed and the text is cut to 4096 bytes before it goes, since the hub
 refuses both. The glasses flash `sent from the phone, Enter` in the head and
