@@ -72,7 +72,7 @@ class Run:
 
 def setup(run, name, mode="normal", expose="--write", read=f"{HOST}/*", write=f"{HOST}/*", params=None,
           revoke=False, before=None, says_claude=False, says=None, token=None, stt=False, preview=False, sessions=False, close=False,
-          stt_text="run the tests again"):
+          stt_text="run the tests again", agent_args=(), starters=()):
     logs = run.logs(name)
     hub_args = []
     transcriber = None
@@ -86,10 +86,14 @@ def setup(run, name, mode="normal", expose="--write", read=f"{HOST}/*", write=f"
     if close:
         core.agent_args.append("--allow-close")
     if preview:
-        # A preview root with one folder in it, for a pane that works there.
+        # A preview root with two folders in it, for panes that work there.
         core.preview = core.dir / "preview"
         (core.preview / "src").mkdir(parents=True)
+        (core.preview / "other").mkdir()
         core.agent_args += ["--preview", str(core.preview)]
+    core.agent_args += list(agent_args)
+    for word in starters:
+        core.starter(word)
     core.start(expose=expose)
     core.transcriber = transcriber
     run.cleanups.append(core.close)
@@ -108,6 +112,40 @@ def setup(run, name, mode="normal", expose="--write", read=f"{HOST}/*", write=f"
     sim = Sim(run, name, run.static.url, all_params)
     run.cleanups.append(sim.close)
     return core, proxy, sim, tok
+
+
+def letter(path):
+    """The directory's mark as the guideline's formula gives it: FNV-1a 32 bit over the path's bytes, one trailing
+    slash removed, mod 12, as a letter a to l. Worked out here apart from the app."""
+    b = str(path).encode()
+    if len(b) > 1 and b.endswith(b"/"):
+        b = b[:-1]
+    h = 2166136261
+    for c in b:
+        h = ((h ^ c) * 16777619) & 0xFFFFFFFF
+    return "abcdefghijkl"[h % 12]
+
+
+def inputs(proxy):
+    """The bodies of the inputs the app sent, in order."""
+    return [b for _, b in posts(proxy, "/input")]
+
+
+def send_y(sim, name="test-pane"):
+    """From the start: the pane, its answers, y, Enter, Confirm, and the flash."""
+    open_pane(sim, name)
+    sim.tap()
+    page = sim.head("answer ", "the answers")
+    sim.choose(page["items"].index("y, Enter"))
+    sim.head("send y, Enter to ", "the confirmation")
+    sim.choose(1)
+    sim.head("sent y, Enter", "the flash", 10)
+
+
+def host_entry(core, tok):
+    status, body = direct(core.url, tok, "GET", "/v1/hosts", accept="application/json")
+    check(status == 200, f"hosts: {status}")
+    return next(h for h in json.loads(body)["hosts"] if h["name"] == HOST)
 
 
 def allrows(p):
@@ -134,8 +172,9 @@ def inbox_pick(sim, n):
 
 
 def following(sim):
-    """The pane page follows at the bottom: its state is the pane's place, with read-only in front for a reader."""
-    return re.fullmatch(r"(read-only · )?[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.\d+|read-only", sim.state()) is not None
+    """The pane page follows at the bottom: its state is the pane's place, with read-only in front for a reader and
+    the directory's letter before both where the client was told the directory."""
+    return re.fullmatch(r"([a-l] · )?((read-only · )?[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\.\d+|read-only)", sim.state()) is not None
 
 
 def listed(p):
@@ -1035,18 +1074,20 @@ def f43(run, name):
         core.new_window("notes", title="notes.md", cwd=core.preview / "src", alias="notes")
     core, proxy, sim, tok = setup(run, name, preview=True, before=before)
     page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2, "two rows", 20)
-    check(rows(page) == ["◌ bash · test-pane · quiet", "◌ notes · /src · bash · notes.md · quiet"], rows(page))
+    # The pane under the root leads with its directory's letter and stands first: the pane without one is last.
+    mark = letter(core.preview / "src") + " "
+    check(rows(page) == [mark + "◌ notes · /src · bash · notes.md · quiet", "◌ bash · test-pane · quiet"], rows(page))
     sim.shot("list-named")
     long = "a title of sixty characters that leaves the row no room at all"
     core.tmux_cmd("select-pane", "-t", "work:notes.0", "-T", long)
-    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[1].startswith("◌ notes · bash · a title"), "the long title", 20)
-    check("/src" not in rows(page)[1], rows(page))
+    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[0].startswith(mark + "◌ notes · bash · a title"), "the long title", 20)
+    check("/src" not in rows(page)[0], rows(page))
     sim.shot("list-long")
     core.tmux_cmd("select-pane", "-t", "work:notes.0", "-T", "notes.md")
     # Pages before this point already had the folder; the wait is for a newer one.
     sim.mark = len(sim.trace())
-    sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[1] == "◌ notes · /src · bash · notes.md · quiet", "the folder back", 20)
-    sim.pick(1)
+    sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[0] == mark + "◌ notes · /src · bash · notes.md · quiet", "the folder back", 20)
+    sim.pick(0)
     sim.expect(lambda p: any(b.get("name") == "title" and b["lines"][0] == "◌ notes · /src · bash · notes.md" for b in p["blocks"]), "the title with the folder", 10)
     wait_for("following", lambda: following(sim), 10)
     sim.shot("pane-named")
@@ -1454,6 +1495,8 @@ def s62(run, name):
     sim.shot("session-refused")
     check([b for _, b in posts(proxy, "/sessions")] == [{"name": "glasses-1"}], posts(proxy, "/sessions"))
     check(len(posts(proxy, "/close")) == 1 and len(posts(proxy, "/panes")) == 1 and not posts(proxy, "/mail"), "the requests")
+    # The host the proxy describes lists no cwd, home or start: nothing was asked before the confirmation, and no field went.
+    check([b for _, b in posts(proxy, "/panes")] == [{"direction": "h"}], posts(proxy, "/panes"))
     no_typing(proxy)
     check(core.tmux_cmd("list-windows").count("\n") == 0 and core.tmux_cmd("list-panes").count("\n") == 0, "a pane came or went")
 
@@ -1718,8 +1761,12 @@ def f64(run, name):
     sim.expect(has_title("◌ bash · tests"), "round back to the last", 10)
     wait_for("its place", lambda: sim.state() == "work/2.0", 10)
     # One more pane beside tests: the window is 80 x 24, so beside.
+    # The host offers home (its agent has one), so the page asks where: here, as it always split.
     pick_menu(sim, "+ pane")
-    sim.head("one more pane beside tests?", "the split confirmation", 10)
+    page = sim.head("a pane beside tests starts where?", "the where page", 10)
+    check(page["items"] == ["here · where it stands", "~ home"], page["items"])
+    sim.choose(0)
+    sim.head("one more pane here, beside tests?", "the split confirmation", 10)
     sim.choose(1)
     sim.expect(lambda p: any(b.get("name") == "state" and b["lines"][0] == "work/2.1" for b in p["blocks"]), "the new pane open", 20)
     check([(p, b) for p, b in posts(proxy, "/panes")] == [(f"/v1/windows/{HOST}/work/2/panes", {"direction": "h"})], posts(proxy, "/panes"))
@@ -2143,6 +2190,242 @@ def f71(run, name):
     sim.shot("desk-and-inbox")
     check(all(m in ("GET", "OPTIONS") for m, _ in desk_requests(proxy)), desk_requests(proxy))
     check(took < 6, f"the row took {took:.1f} s after the event")
+
+
+# --- the round of 2026-12-05: brief answers, the list by project, a turn that ended, where a new pane starts ---
+
+@test("S74", "Brief answers, a shell pane on a host that lists the flag: the text goes without it; asked directly, the hub refuses the flag with a key and a flag that is no boolean, and types nothing", "e2e-security")
+def s74(run, name):
+    core, proxy, sim, tok = setup(run, name)
+    check(host_entry(core, tok).get("brief") is True, "the host does not list brief")
+    send_y(sim)
+    check(inputs(proxy) == [{"text": "y"}, {"key": "Enter"}], inputs(proxy))
+    at = f"/v1/panes/{HOST}/work/0.0/input"
+    status, body = direct(core.url, tok, "POST", at, json.dumps({"key": "Enter", "brief": True}))
+    check(status == 400 and b"bad_input" in body, f"brief with a key: {status} {body[:80]!r}")
+    status, body = direct(core.url, tok, "POST", at, json.dumps({"text": "BRIEF-NOT-TYPED", "brief": "yes"}))
+    check(status == 400 and b"bad_json" in body, f"a brief that is no boolean: {status} {body[:80]!r}")
+    time.sleep(1)
+    check("BRIEF-NOT-TYPED" not in core.pane(), core.pane())
+
+
+@test("S75", "Brief answers, a host whose agent does not take the wish (--no-brief): the flag is not listed, and a text to a Claude pane goes without it", "e2e-security")
+def s75(run, name):
+    core, proxy, sim, tok = setup(run, name, says_claude=True, agent_args=["--no-brief"])
+    check("brief" not in host_entry(core, tok), host_entry(core, tok))
+    send_y(sim)
+    check(inputs(proxy) == [{"text": "y"}, {"key": "Enter"}], inputs(proxy))
+
+
+@test("S76", "Brief answers, the setting off: a text to a Claude pane on a host that lists the flag goes without it", "e2e-security")
+def s76(run, name):
+    core, proxy, sim, tok = setup(run, name, says_claude=True, params={"brief": 0})
+    check(host_entry(core, tok).get("brief") is True, "the host does not list brief")
+    send_y(sim)
+    check(inputs(proxy) == [{"text": "y"}, {"key": "Enter"}], inputs(proxy))
+
+
+@test("S78", "Hostile done_at from the proxy: a string, minus one, 10^18, beside an attention, on a parked pane, on a shell: the quiet check only for a harness with a time, the waiting one its word, the parked one zz, the shell its ring; no banner; the page accepted", "e2e-security")
+def s78(run, name):
+    core, proxy, sim, tok = setup(run, name, mode="done-hostile")
+    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 8, "the rows", 20)
+    check(rows(page) == [
+        "◆ inbox · 2 waiting",
+        "√ Codex · waits · done",
+        "√ Codex · sound · quiet",
+        "◌ Codex · string · quiet",
+        "◌ Codex · minus · quiet",
+        "√ Codex · far · quiet",
+        "◌ bash · shell · quiet",
+        "zz Codex · parked · later",
+    ], rows(page))
+    check(not page.get("hintBorder"), page["hint"])
+    check(next(b["level"] for b in page["blocks"] if b.get("name", "").startswith("rows")) == 3, page["blocks"])
+    sim.shot("done-hostile")
+    check(not any("refused" in e["message"] or "uncaught" in e["message"] for e in sim.console()), "the firmware refused a page")
+
+
+@test("S79", "A proxy that says the host takes a directory, home and a starter with a split, lists starters that are no words, and names directories the host never gave: only the fixed word is a row; the pick is sent, the hub refuses it, the words say so and no pane is made", "e2e-security")
+def s79(run, name):
+    core, proxy, sim, tok = setup(run, name, mode="lie-split", before=lambda c: c.new_window("build"))
+    real = host_entry(core, tok)
+    # The host as it is: no directory with a split (no preview root), and no starter installed.
+    check("cwd" not in real and not real.get("starters"), real)
+    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2, "two rows", 20)
+    check(rows(page)[0] == f"{letter('/srv/www')} ◌ bash · test-pane · /www · quiet", rows(page))
+    sim.pick(0)
+    sim.expect(titled("test-pane"), "the pane", 10)
+    wait_for("following", lambda: following(sim), 10)
+    pick_menu(sim, "+ pane")
+    page = sim.head("starts where?", "the where page", 10)
+    check(page["items"] == [f"here · {letter('/srv/www')} /srv/www", f"{letter('/srv/elsewhere')} /srv/elsewhere", "~ home"], page["items"])
+    sim.shot("where-lied")
+    sim.choose(1)
+    page = sim.head("begins with?", "the start page", 10)
+    check(page["items"] == ["shell", "Claude"], page["items"])
+    sim.choose(1)
+    sim.head("start Claude in /srv/elsewhere, beside test-pane?", "the confirmation", 10)
+    before = core.tmux_cmd("list-panes", "-a")
+    sim.choose(1)
+    sim.head("refused by the hub", "the refusal", 10)
+    sim.shot("refused")
+    check(posts(proxy, "/panes") == [(f"/v1/windows/{HOST}/work/0/panes", {"direction": "h", "dir": "/srv/elsewhere", "start": "claude"})], posts(proxy, "/panes"))
+    check(next(r["status"] for r in proxy.requests if r["method"] == "POST" and r["bare"].endswith("/panes")) == 400, "the hub did not refuse")
+    time.sleep(1)
+    check(core.tmux_cmd("list-panes", "-a") == before, "a pane came or went")
+    no_typing(proxy)
+
+
+@test("F72", "Brief answers: y, Enter to a Claude pane on a host that lists the flag carries brief with the text and not with Enter; what is typed is the text alone", "UI")
+def f72(run, name):
+    core, proxy, sim, tok = setup(run, name, says_claude=True)
+    check(host_entry(core, tok).get("brief") is True, "the host does not list brief")
+    send_y(sim)
+    check(inputs(proxy) == [{"text": "y", "brief": True}, {"key": "Enter"}], inputs(proxy))
+    check(all(r["status"] == 200 for r in proxy.requests if r["method"] == "POST" and r["bare"].endswith("/input")), "an input was refused")
+    wait_for("the y in the pane", lambda: "$ y" in core.pane(), 10)
+    check("brief" not in core.pane() and "small screen" not in core.pane(), core.pane())
+    sim.shot("sent")
+    sim.web("brief-setting")
+
+
+@test("F73", "The list by project: the two panes of one directory adjacent behind one letter, another directory behind its own, the pane without a directory last and unmarked; the pane page's state leads with the letter", "UI")
+def f73(run, name):
+    def before(core):
+        core.new_window("one", cwd=core.preview / "src")
+        core.new_window("two", cwd=core.preview / "other")
+        core.new_window("three", cwd=core.preview / "src")
+    core, proxy, sim, tok = setup(run, name, preview=True, before=before)
+    src, other = letter(core.preview / "src"), letter(core.preview / "other")
+    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 4, "four rows", 20)
+    check(rows(page) == [
+        f"{src} ◌ bash · one · /src · quiet",
+        f"{src} ◌ bash · three · /src · quiet",
+        f"{other} ◌ bash · two · /other · quiet",
+        "◌ bash · test-pane · quiet",
+    ], rows(page))
+    sim.shot("list-projects")
+    # The listing itself gives the directories, and the app asked for no colour map: the glasses read no pins.
+    status, body = direct(core.url, tok, "GET", "/v1/panes", accept="application/json")
+    cwds = {p["address"]: p.get("cwd") for p in json.loads(body)["panes"]}
+    check(cwds == {f"{HOST}/work/0.0": None, f"{HOST}/work/1.0": str(core.preview / "src"), f"{HOST}/work/2.0": str(core.preview / "other"),
+                   f"{HOST}/work/3.0": str(core.preview / "src")}, cwds)
+    check(not proxy.paths("/v1/colours"), "the colour map was read")
+    sim.pick(2)
+    sim.expect(has_title("◌ bash · two · /other"), "the pane", 10)
+    wait_for("the letter in the state", lambda: sim.state() == f"{other} · work/2.0", 10)
+    sim.shot("pane-letter")
+    sim.web("mark")
+
+
+@test("F74", "A turn that ended: done waits with its word, first, with a banner; a key into the pane clears the notice and the check stays without the word, with no banner and no inbox row; working turns the mark and takes it away", "UI")
+def f74(run, name):
+    core, proxy, sim, tok = setup(run, name, says="codex")
+    sim.expect(lambda p: listed(p) and rows(p)[0] == "◌ Codex · test-pane · quiet", "quiet before anything", 40)
+    core.notify("done", "the build is green")
+    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[1] == "√ Codex · test-pane · done", "the waiting check", 10)
+    check(rows(page)[0] == "◆ inbox · 1 waiting", rows(page))
+    sim.expect(lambda p: p.get("hintBorder") and p["hint"] == "√ test-pane: the build is green", "the banner", 8)
+    sim.shot("waiting")
+
+    def pane_json():
+        status, body = direct(core.url, tok, "GET", "/v1/panes", accept="application/json")
+        return json.loads(body)["panes"][0]
+    check(pane_json().get("done_at") and pane_json().get("attention", {}).get("kind") == "done", pane_json())
+    # A key into the pane, as another client's: the notice was looked at, the turn is still ended.
+    status, _ = direct(core.url, tok, "POST", f"/v1/panes/{HOST}/work/0.0/input", json.dumps({"key": "Down"}))
+    check(status in (200, 204), f"the key: {status}")
+    wait_for("the attention cleared, done_at kept", lambda: "attention" not in pane_json() and pane_json().get("done_at"), 10)
+    sim.mark = len(sim.trace())
+    # The banner of the done is ten seconds old by then, and nothing new calls: the check, the quiet word, no inbox row.
+    page = sim.expect(lambda p: listed(p) and rows(p) == ["√ Codex · test-pane · quiet"] and not p.get("hintBorder"), "the quiet check", 40)
+    check("◆" not in page["hint"], page["hint"])
+    check(next(b["level"] for b in page["blocks"] if b.get("name", "").startswith("rows")) == 3, page["blocks"])
+    sim.shot("ended")
+    sim.pick(0)
+    sim.expect(has_title("√ Codex · test-pane"), "the pane's title with the check", 10)
+    wait_for("following", lambda: following(sim), 10)
+    sim.shot("pane-ended")
+    sim.web("chip")
+    sim.back()
+    core.notify("working", "")
+    sim.expect(lambda p: listed(p) and rows(p)[0] in ("◐ Codex · test-pane · working", "◑ Codex · test-pane · working"), "working", 10)
+    wait_for("done_at gone", lambda: "done_at" not in pane_json(), 10)
+    sim.shot("working")
+    check(not posts(proxy, "/input"), "the app typed something")
+
+
+@test("F75", "+ pane asks where and what: here, the host's other directory and home; shell and the installed starter; the confirmation names the pick; dir and start in the body, the pane made there and the starter typed; here and shell send neither, home sends home alone; the last choice first", "UI")
+def f75(run, name):
+    def before(core):
+        core.new_window("one", cwd=core.preview / "src")
+        core.new_window("two", cwd=core.preview / "other")
+    core, proxy, sim, tok = setup(run, name, preview=True, starters=("claude",), before=before)
+    src, other = core.preview / "src", core.preview / "other"
+    entry = host_entry(core, tok)
+    check(entry.get("cwd") is True and entry.get("home") is True and entry.get("start") is True and entry.get("starters") == ["claude"], entry)
+    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 3, "three rows", 20)
+    check(rows(page)[0] == f"{letter(src)} ◌ bash · one · /src · quiet", rows(page))
+    sim.pick(0)
+    sim.expect(has_title("◌ bash · one · /src"), "the pane", 10)
+    wait_for("following", lambda: following(sim), 10)
+
+    # A directory and a starter.
+    pick_menu(sim, "+ pane")
+    page = sim.head("a pane beside one starts where?", "the where page", 10)
+    items = page["items"]
+    check(len(items) == 3 and items[0].startswith(f"here · {letter(src)} ") and items[0].endswith("/preview/src")
+          and items[1].startswith(f"{letter(other)} ") and items[1].endswith("/preview/other") and items[2] == "~ home", items)
+    check(all(len(i.encode()) <= 63 for i in items), items)
+    sim.shot("where")
+    sim.choose(1)
+    page = sim.head("the pane beside one begins with?", "the start page", 10)
+    check(page["items"] == ["shell", "Claude"], page["items"])
+    sim.shot("start")
+    sim.choose(1)
+    page = sim.head("start Claude in ", "the confirmation", 10)
+    check(re.fullmatch(r"start Claude in \S*/preview/other, beside one\? · ×× back", page["hint"]), page["hint"])
+    check(page["items"] == ["Cancel", "Confirm"], page["items"])
+    check(not posts(proxy, "/panes"), "a pane was made before Confirm")
+    sim.shot("confirm")
+    sim.choose(1)
+    wait_for("the new pane open, in the other directory", lambda: sim.state() == f"{letter(other)} · work/1.1", 20)
+    check(posts(proxy, "/panes") == [(f"/v1/windows/{HOST}/work/1/panes", {"direction": "h", "dir": str(other), "start": "claude"})], posts(proxy, "/panes"))
+    wait_for("the starter typed by the host", lambda: f"stand-in claude started in {other}" in core.pane("work:1.1").replace("\n", ""), 10)  # half a window wraps the path
+    sim.shot("made")
+
+    # Here, and the shell: the last choice leads the start page; neither field goes.
+    time.sleep(2.5)  # one creation per two seconds
+    pick_menu(sim, "+ pane")
+    page = sim.head("starts where?", "the where page again", 10)
+    check(page["items"][0].startswith(f"here · {letter(other)} ") and page["items"][-1] == "~ home" and len(page["items"]) == 3, page["items"])
+    sim.choose(0)
+    page = sim.head("begins with?", "the start page again", 10)
+    check(page["items"] == ["Claude", "shell"], page["items"])
+    sim.choose(1)
+    sim.head("one more pane here, beside ", "the confirmation", 10)
+    sim.choose(1)
+    wait_for("the second split", lambda: len(posts(proxy, "/panes")) == 2, 20)
+    check(set(posts(proxy, "/panes")[1][1]) == {"direction"}, posts(proxy, "/panes")[1])
+    wait_for("the new pane open", lambda: sim.state() == f"{letter(other)} · work/1.2", 20)
+
+    # Home: a word, never a path.
+    time.sleep(2.5)
+    pick_menu(sim, "+ pane")
+    sim.head("starts where?", "the where page a third time", 10)
+    sim.choose(2)
+    page = sim.head("begins with?", "the start page a third time", 10)
+    check(page["items"] == ["shell", "Claude"], page["items"])
+    sim.choose(0)
+    sim.head("one more pane in ~ home, beside ", "the confirmation", 10)
+    sim.shot("confirm-home")
+    sim.choose(1)
+    wait_for("the third split", lambda: len(posts(proxy, "/panes")) == 3, 20)
+    body = posts(proxy, "/panes")[2][1]
+    check(set(body) == {"direction", "home"} and body["home"] is True, body)
+    wait_for("the pane in the home of the agent's user", lambda: str(core.home) in core.tmux_cmd("list-panes", "-t", "work:1", "-F", "#{pane_current_path}").splitlines(), 20)
+    check(all(r["status"] == 201 for r in proxy.requests if r["method"] == "POST" and r["bare"].endswith("/panes")), "a split was refused")
+    no_typing(proxy)
 
 
 def unit_tests(run, results):

@@ -21,6 +21,9 @@ try {
   await page.waitForTimeout(4500) // the bridge is waited for, then given up on
   await shot(page, 'empty')
 
+  // Brief answers: not offered before a host says it takes the wish.
+  if (await page.isVisible('#brief-row')) fail('brief answers is offered before any host listed the flag')
+
   // URL rules: http on the internet, user info, query.
   for (const bad of ['http://hub.example.com', 'https://alice:pw@hub.example.com', 'https://hub.example.com/?x=1']) {
     await page.fill('#hub', bad)
@@ -41,6 +44,22 @@ try {
   if ((await page.inputValue('#token')) !== '') fail('the token stays in the field')
   if ((await page.getAttribute('#token', 'placeholder')) !== 'stored') fail('the field does not say stored')
   await shot(page, 'tested')
+
+  // The test read the hosts, and the test hub's host lists brief: the setting is offered, on by default, and kept off with save.
+  await page.waitForSelector('#brief-row', { state: 'visible', timeout: 5000 })
+  if (!(await page.isChecked('#brief'))) fail('brief answers is not on by default')
+  await shot(page, 'brief-on')
+  await page.uncheck('#brief')
+  await page.click('#save')
+  await page.waitForFunction(() => /hub answered/.test(document.querySelector('#conn').textContent), null, { timeout: 15000 })
+  await page.reload()
+  // The stored settings reach the hub again: the row comes back once the hosts were read, off as it was left.
+  await page.waitForSelector('#brief-row', { state: 'visible', timeout: 15000 })
+  if (await page.isChecked('#brief')) fail('brief answers off was not kept')
+  await page.check('#brief')
+  await page.click('#save')
+  await page.waitForFunction(() => /hub answered/.test(document.querySelector('#conn').textContent), null, { timeout: 15000 })
+  await shot(page, 'brief-kept')
 
   // The reply box without the glasses, and the mail button the same.
   await page.fill('#reply', 'echo hi')

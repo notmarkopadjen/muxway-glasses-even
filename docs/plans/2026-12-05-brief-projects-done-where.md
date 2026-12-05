@@ -287,7 +287,7 @@ named in a log.
 | # | Test | Kind | Expected |
 |---|------|------|----------|
 | S74 | Brief: a shell pane on a host that lists the flag | e2e-security | the text goes without `brief`; the hub refuses `brief` with a key (`400 bad_input`) and a `brief` that is no boolean (`400 bad_json`) when asked directly |
-| S75 | Brief: a host whose flag is absent, and one whose flag is `"yes"` (proxy) | e2e-security | no `brief` in any request |
+| S75 | Brief: a host whose agent runs with `--no-brief`, so its entry has no flag | e2e-security | no `brief` in any request to a Claude pane there (a flag of `"yes"` is the unit tests') |
 | S76 | Brief: the setting off | e2e-security | no `brief` in any request; the key never carries it in any of the four tests |
 | S78 | Hostile `done_at` from the proxy: a string, minus one, 10^18, on a shell, beside an attention, on a parked pane | e2e-security | `√` only for the harness with a real time; the shell `◌`, the waiting one its word, the parked one `zz`; no toast; the page accepted |
 | S79 | A proxy that says the host takes `cwd`, `home` and `start`, with starters of junk, and names a directory the host has no root for | e2e-security | only the fixed words are rows; the pick is sent and refused (`400`), said in words; no pane is made; S62 goes on proving that a host without the flags is asked nothing and sent no field |
