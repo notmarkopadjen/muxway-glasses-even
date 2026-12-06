@@ -337,10 +337,27 @@ the marks, and the quiet check's grey are for the device.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations:
+
+- **The quiet check is not dim** (#114): a list row is one block at one
+  brightness, so the quiet `√` is drawn like the row and told from the
+  waiting one by its word (`quiet 4m` against `done`). Question 1 below.
+- ***here* names a directory** (#115): the hub splits from the window's
+  active pane, which need not be the pane on the glass (found by F75).
+  Where the host lists `cwd` and the open pane's directory is known,
+  *here* sends it as `dir`; else nothing, as before.
+- **A forged spark gets the flag** (#111): a pane is an AI CLI's by the
+  hub's command or, for Claude, the spark in its title, as everywhere
+  on the glass; a shell that wrote the spark gets `brief` with a text
+  (S63). Nothing typed changes and no hook reads it there.
+- The harness runs the agent and tmux with a PATH and HOME of its own,
+  so the AI CLIs installed on the machine that runs the suite are not
+  listed as starters.
 
 ## Open questions for the owner
 
@@ -357,4 +374,9 @@ the marks, and the quiet check's grey are for the device.
 
 ## Test run
 
-To be recorded with the feature's final run.
+Local, against core `main` at `7983a1b`, in the simulator: 197 tests,
+0 failed (124 of them unit tests), run `20261206-001959-23a3dfe`,
+recorded as
+[#118](https://github.com/notmarkopadjen/muxway-glasses-even/issues/118).
+Nothing was run on real glasses: the letters in the firmware's font,
+the `√` and the where page's rows on the device are untried.
