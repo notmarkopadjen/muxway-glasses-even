@@ -19,6 +19,8 @@ export interface Settings {
   lens: boolean
   /** spoken replies, when the hub has a transcriber */
   voice: boolean
+  /** brief answers: a text to a pane that runs an AI CLI carries the wish, where its host takes it */
+  brief: boolean
   /** the phone pane's theme: amber, as on every client, green or paper */
   theme: Theme
   /** the trace switch: the phone's log keeps what the app did with every gesture, and ten times as many lines */
@@ -34,7 +36,7 @@ const KEY = 'muxway.settings.v1'
 declare const __MX_TEST__: boolean
 export const TEST_BUILD = typeof __MX_TEST__ !== 'undefined' && __MX_TEST__
 
-const DEFAULTS: Settings = { hub: '', token: '', every: 3, lines: 200, charset: 'latin1', lens: true, voice: true, theme: 'amber', detail: false }
+const DEFAULTS: Settings = { hub: '', token: '', every: 3, lines: 200, charset: 'latin1', lens: true, voice: true, brief: true, theme: 'amber', detail: false }
 
 let current: Settings = { ...DEFAULTS }
 let bridge: EvenAppBridge | null = null
@@ -55,6 +57,7 @@ function normalize(s: Partial<Settings> | null | undefined): Settings {
     charset: s?.charset === 'utf-8' ? 'utf-8' : 'latin1',
     lens: s?.lens !== false,
     voice: s?.voice !== false,
+    brief: s?.brief !== false,
     theme: THEMES.includes(s?.theme as Theme) ? (s!.theme as Theme) : 'amber',
     detail: s?.detail === true,
   }
@@ -101,7 +104,7 @@ export function fromQuery(loc: { hostname: string; search: string }): Partial<Se
     const v = q.get(k)
     if (v !== null) out[k] = Number(v)
   }
-  for (const k of ['lens', 'voice', 'detail'] as const) {
+  for (const k of ['lens', 'voice', 'brief', 'detail'] as const) {
     const v = q.get(k)
     if (v !== null) out[k] = v !== '0' && v !== 'false'
   }

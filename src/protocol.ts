@@ -19,7 +19,7 @@ export interface Pane {
   command: string
   title: string
   alias: string
-  /** The directory the pane's program is in, for a writer under a preview root; '' when the host gives none. */
+  /** The directory the pane's program is in, for a writer under a preview root, as the listing has it and never cut; '' when the host gives none or what it gave is no path. */
   cwd: string
   /** The AI harness in the pane, from its command or its title; '' for any other program. */
   agent: Agent | ''
@@ -43,6 +43,8 @@ export interface Pane {
   later: boolean
   /** When it was parked, seconds since the epoch; 0 when awake or unknown. */
   laterAt: number
+  /** When the pane's harness last ended a turn, until it works again; 0 for none (and from an agent before the field). */
+  doneAt: number
   /** tmux's pane id, %n; '' when the listing gave none. */
   id: string
   /** The session's name and the window's index, for a split. */
@@ -66,6 +68,34 @@ export interface Host {
   mail: boolean
   /** The key grammar the agent takes: 2, or 0 for the earlier list. */
   keys: number
+  /** A text may carry the wish for a brief answer. */
+  brief: boolean
+  /** A split may name the directory the new pane starts in, or the home directory of the host's user. */
+  cwd: boolean
+  home: boolean
+  /** A split may name an AI CLI to begin with: the installed ones, by their words; empty without the flag. */
+  start: boolean
+  starters: Starter[]
+}
+
+/** The AI CLIs a split may begin a new pane with: the protocol's fixed list, words and never commands. */
+export const STARTERS = ['claude', 'codex', 'agy', 'gemini', 'copilot', 'opencode'] as const
+export type Starter = (typeof STARTERS)[number]
+
+/** A starter named for a person. */
+export function starterName(s: Starter): string {
+  return agentName(s === 'agy' ? 'antigravity' : s)
+}
+
+/** A host as nothing is known of it but its name: no flag on. */
+export function plainHost(name: string, online = true): Host {
+  return { name, online, later: false, sessions: false, close: false, mail: false, keys: 0, brief: false, cwd: false, home: false, start: false, starters: [] }
+}
+
+/** The starters a host lists: with its flag only, the words of the fixed list, each once, in the list's order. */
+export function parseStarters(flag: unknown, v: unknown): Starter[] {
+  if (flag !== true || !Array.isArray(v)) return []
+  return STARTERS.filter((s) => v.includes(s))
 }
 
 export type TalkKind = 'text' | 'key' | 'answer' | 'mail'
@@ -134,7 +164,8 @@ const MAX_CHOICES = 8
 const MAX_CHOICE = 40
 const MAX_TALK = 32
 const MAX_MAIL = 999
-const MAX_CWD = 256
+/** A directory's most bytes: what the hub takes of a `dir`. */
+const MAX_CWD = 1024
 const MAX_FOLDER = 32
 /** A screen change this recent, at the listing, counts as working. */
 export const WORKING_SECONDS = 10
@@ -262,7 +293,7 @@ function parsePane(item: unknown, now: number): Pane | null {
     command,
     title,
     alias: str(o.alias, 32),
-    cwd: str(o.cwd, MAX_CWD),
+    cwd: directory(o.cwd),
     agent: agentOf(command, title),
     attention: kind,
     attentionAt: att ? when(att.at, now) : 0,
@@ -275,6 +306,7 @@ function parsePane(item: unknown, now: number): Pane | null {
     mail: parseMail(o.mail),
     later: o.later === true,
     laterAt: o.later === true ? when(o.later_at, now) : 0,
+    doneAt: when(o.done_at, now),
     id: paneId(o.pane_id),
     session: typeof o.session === 'string' && NAME.test(o.session) ? o.session : '',
     window: count(o.window_index, 9999),
@@ -345,7 +377,20 @@ export function parseHosts(body: string): Host[] {
   return list
     .slice(0, MAX_LIST)
     .filter((h): h is Record<string, unknown> => !!h && typeof h === 'object' && typeof (h as Record<string, unknown>).name === 'string' && HOST.test((h as Record<string, unknown>).name as string))
-    .map((h) => ({ name: h.name as string, online: h.online === true, later: h.later === true, sessions: h.sessions === true, close: h.close === true, mail: h.mail === true, keys: h.keys === 2 ? 2 : 0 }))
+    .map((h) => ({
+      name: h.name as string,
+      online: h.online === true,
+      later: h.later === true,
+      sessions: h.sessions === true,
+      close: h.close === true,
+      mail: h.mail === true,
+      keys: h.keys === 2 ? 2 : 0,
+      brief: h.brief === true,
+      cwd: h.cwd === true,
+      home: h.home === true,
+      start: h.start === true,
+      starters: parseStarters(h.start, h.starters),
+    }))
 }
 
 /** A pane named in the feed or a mail: its address checked, its id and alias cleaned; null for anything else. */
@@ -429,6 +474,56 @@ export function programSays(p: Pick<Pane, 'title' | 'command' | 'host'>): string
 export function paneName(p: Pane): string {
   if (p.alias) return p.alias
   return programSays(p) || p.path
+}
+
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/
+const utf8 = new TextEncoder()
+
+/**
+ * A pane's directory as the listing gives it, whole or not at all: an absolute path of at most 1024 bytes with no
+ * control character and no empty segment (one trailing slash allowed, and `/` itself). It is never cleaned or cut:
+ * the path is hashed for its mark and may be sent back as a split's `dir`, and a cut path is another directory.
+ */
+export function directory(v: unknown): string {
+  if (typeof v !== 'string' || !v.startsWith('/') || CONTROL.test(v) || utf8.encode(v).length > MAX_CWD) return ''
+  if (v === '/') return v
+  const inner = v.endsWith('/') ? v.slice(1, -1) : v.slice(1)
+  return inner.split('/').some((seg) => seg.length === 0) ? '' : v
+}
+
+/** Whether a path has the shape the hub asks of a split's `dir`: absolute, no empty, `.` or `..` segment, no trailing slash, at most 1024 bytes, no control character. */
+export function splitDir(path: string): boolean {
+  if (!path.startsWith('/') || path.length < 2 || CONTROL.test(path) || utf8.encode(path).length > MAX_CWD) return false
+  return path
+    .slice(1)
+    .split('/')
+    .every((seg) => seg.length > 0 && seg !== '.' && seg !== '..')
+}
+
+/** The colour table's names, by entry: the guideline's §1.5. The glasses draw the entry's letter; the phone pane its hue. */
+export const DIR_NAMES = ['gold', 'lemon', 'lime', 'green', 'mint', 'cyan', 'azure', 'blue', 'violet', 'magenta', 'pink', 'tan'] as const
+
+/** FNV-1a, 32 bit, over the UTF-8 bytes. */
+export function fnv1a(s: string): number {
+  let h = 2166136261
+  for (const b of utf8.encode(s)) {
+    h ^= b
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  return h >>> 0
+}
+
+/** A directory's entry in the table, 0 to 11, from its path alone: one trailing slash removed unless the path is `/`, nothing else normalised; -1 without a directory. */
+export function dirEntry(cwd: string): number {
+  if (!cwd) return -1
+  const p = cwd.length > 1 && cwd.endsWith('/') ? cwd.slice(0, -1) : cwd
+  return fnv1a(p) % DIR_NAMES.length
+}
+
+/** The directory's mark on the glasses, which have no colour: the entry's letter, a to l; '' without a directory. */
+export function dirLetter(cwd: string): string {
+  const e = dirEntry(cwd)
+  return e < 0 ? '' : String.fromCharCode(97 + e)
 }
 
 /** The last segment of the directory the pane works in; '' without one. */

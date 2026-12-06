@@ -3,9 +3,10 @@
 // Never a token, never pane content.
 
 import { api } from './api.ts'
-import { checkHubUrl, checkToken, type Pane, paneName } from './protocol.ts'
+import { checkHubUrl, checkToken, dirEntry, parseHosts, type Host, type Pane, paneName } from './protocol.ts'
 import { THEMES, forgetToken, getSettings, refusedQuery, saveSettings, type Settings, type Theme } from './settings.ts'
 import { typed } from './text.ts'
+import { isDone } from './views.ts'
 
 export type Cls = '' | 'ok' | 'bad' | 'trace'
 
@@ -58,9 +59,10 @@ export function mountPhone(hooks: PhoneHooks) {
   const lens = $('lens') as HTMLInputElement | null
   const voice = $('voice') as HTMLInputElement | null
   const detail = $('detail') as HTMLInputElement | null
+  const brief = $('brief') as HTMLInputElement | null
   const theme = $('theme') as HTMLSelectElement | null
   const reply = $('reply') as HTMLTextAreaElement | null
-  if (!hub || !token || !every || !lines || !charset || !lens || !voice || !detail || !theme || !reply) return
+  if (!hub || !token || !every || !lines || !charset || !lens || !voice || !detail || !brief || !theme || !reply) return
 
   const fill = () => {
     const s = getSettings()
@@ -72,6 +74,7 @@ export function mountPhone(hooks: PhoneHooks) {
     charset.value = s.charset
     lens.checked = s.lens
     voice.checked = s.voice
+    brief.checked = s.brief
     detail.checked = s.detail
     theme.value = s.theme
     applyTheme(s.theme)
@@ -83,7 +86,7 @@ export function mountPhone(hooks: PhoneHooks) {
   $('save')?.addEventListener('click', async () => {
     const u = checkHubUrl(hub.value)
     if ('error' in u) return say('conn', u.error, 'bad')
-    const next: Partial<Settings> = { hub: u.url, every: Number(every.value), lines: Number(lines.value), charset: charset.value === 'utf-8' ? 'utf-8' : 'latin1', lens: lens.checked, voice: voice.checked, detail: detail.checked, theme: THEMES.includes(theme.value as Theme) ? (theme.value as Theme) : 'amber' }
+    const next: Partial<Settings> = { hub: u.url, every: Number(every.value), lines: Number(lines.value), charset: charset.value === 'utf-8' ? 'utf-8' : 'latin1', lens: lens.checked, voice: voice.checked, brief: brief.checked, detail: detail.checked, theme: THEMES.includes(theme.value as Theme) ? (theme.value as Theme) : 'amber' }
     if (token.value.trim()) {
       const t = checkToken(token.value)
       if ('error' in t) return say('conn', t.error, 'bad')
@@ -169,6 +172,12 @@ export function mountPhone(hooks: PhoneHooks) {
       } catch {
         voiceNote = ' · no transcriber on the hub'
       }
+      // The hosts say whether brief answers can be offered; an older hub's list has no flag and the setting stays hidden.
+      try {
+        offerBrief(parseHosts((await api.hosts()).body))
+      } catch {
+        /* the listing says it again when the glasses read it */
+      }
       say('conn', `hub answered in ${Date.now() - t0} ms · ${name}${voiceNote}`.slice(0, 160), 'ok')
       plog(`GET me ${a.status} ${Date.now() - t0} ms`, 'ok')
     } catch (e) {
@@ -179,10 +188,39 @@ export function mountPhone(hooks: PhoneHooks) {
   }
 }
 
-/** Which pane the reply box talks to, and which one a mail would go to. */
+/** Whether any host takes the wish for a brief answer: the setting is offered only then. */
+export function offersBrief(hosts: Host[]): boolean {
+  return hosts.some((h) => h.brief)
+}
+
+/** The brief answers setting shown or hidden, by the hosts as last listed. */
+export function offerBrief(hosts: Host[]) {
+  const row = $('brief-row')
+  if (row) row.hidden = !offersBrief(hosts)
+}
+
+/**
+ * Which pane the reply box talks to, and which one a mail would go to. The phone has colour, so the line leads
+ * with the marks the glass can only spell: the bar of the pane's directory in the table's hue, and the check of a
+ * turn that ended in an outlined chip. Both are classes of the page's stylesheet: its policy takes no inline style.
+ */
 export function showOpenPane(pane: Pane | null, mailTo: Pane | null = null) {
   const el = $('to')
   if (!el) return
   const typing = pane ? `to ${paneName(pane)} (${pane.command})${pane.writable ? '' : ' · read-only'}` : 'open a pane on the glasses first'
-  el.textContent = mailTo ? `${typing} · mail to ${paneName(mailTo)}` : typing
+  el.textContent = ''
+  const entry = pane ? dirEntry(pane.cwd) : -1
+  if (entry >= 0) {
+    const bar = document.createElement('span')
+    bar.className = `dir d${entry}`
+    bar.textContent = '▌'
+    el.append(bar)
+  }
+  if (pane && isDone(pane)) {
+    const chip = document.createElement('span')
+    chip.className = 'chip'
+    chip.textContent = '✓'
+    el.append(chip)
+  }
+  el.append(mailTo ? `${typing} · mail to ${paneName(mailTo)}` : typing)
 }

@@ -68,16 +68,31 @@ class Core:
         self.url = f"http://127.0.0.1:{self.port}"
         self.tmux = f"mxw-glasses-{os.getpid()}-{secrets.token_hex(3)}"
         self.procs = {}
+        # A PATH and a HOME of the test's own for the agent and for tmux: the agent lists the AI CLIs it finds on
+        # its PATH and under its home as starters, and a split with one types its name into the new pane. A CLI
+        # installed on the machine that runs the suite is never listed, started or named in a log; a test that
+        # wants a starter puts a stand-in into bin (starter()).
+        self.bin_dir = self.dir / "bin"
+        self.home = self.dir / "home"
+        self.bin_dir.mkdir()
+        self.home.mkdir()
+        self.env = {**os.environ, "PATH": f"{self.bin_dir}:/usr/bin:/bin", "HOME": str(self.home), "SHELL": "/bin/bash"}
+
+    def starter(self, word):
+        """A stand-in for an AI CLI on the agent's PATH: it says that it started and where, then waits."""
+        path = self.bin_dir / word
+        path.write_text(f'#!/bin/sh\necho "stand-in {word} started in $(pwd)"\nexec sleep 600\n')
+        path.chmod(0o755)
 
     def cli(self, *args):
-        out = subprocess.run([str(self.bin), *args], capture_output=True, text=True, timeout=30)
+        out = subprocess.run([str(self.bin), *args], capture_output=True, text=True, timeout=30, env=self.env)
         if out.returncode != 0:
             raise RuntimeError(f"muxway {' '.join(args[:3])}: {out.stderr.strip()}")
         return out.stdout.strip()
 
     def client(self, token, *args):
         """What an agent in a pane does with muxway client: the hub and the token from the environment."""
-        env = {**os.environ, "MUXWAY_HUB": self.url, "MUXWAY_TOKEN": token}
+        env = {**self.env, "MUXWAY_HUB": self.url, "MUXWAY_TOKEN": token}
         out = subprocess.run([str(self.bin), "client", *args], capture_output=True, text=True, timeout=30, env=env)
         if out.returncode != 0:
             raise RuntimeError(f"muxway client {' '.join(args[:2])}: {out.stderr.strip()}")
@@ -85,7 +100,7 @@ class Core:
 
     def spawn(self, name, *args):
         log = open(self.logs / f"{name}.log", "a")
-        self.procs[name] = subprocess.Popen([str(self.bin), *args], stdout=log, stderr=log)
+        self.procs[name] = subprocess.Popen([str(self.bin), *args], stdout=log, stderr=log, env=self.env)
 
     def stop(self, name):
         p = self.procs.pop(name, None)
@@ -97,7 +112,7 @@ class Core:
                 p.kill()
 
     def tmux_cmd(self, *args):
-        return subprocess.run(["tmux", "-L", self.tmux, *args], capture_output=True, text=True, timeout=10).stdout.strip()
+        return subprocess.run(["tmux", "-L", self.tmux, *args], capture_output=True, text=True, timeout=10, env=self.env).stdout.strip()
 
     def start(self, expose="--write"):
         shell = "env -i PATH=/usr/bin:/bin TERM=xterm LANG=C.UTF-8 PS1='$ ' bash --norc --noprofile"
@@ -172,7 +187,7 @@ class Core:
         for c in choices:
             args += ["--choice", c]
         log = open(self.logs / "ask.log", "a")
-        return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=log, text=True)
+        return subprocess.Popen(args, stdout=subprocess.PIPE, stderr=log, text=True, env=self.env)
 
     def keys(self, *keys, target="work:0.0"):
         self.tmux_cmd("send-keys", "-t", target, *keys)
@@ -393,6 +408,32 @@ class Proxy:
                              cwd="/\x1b[2J.." * 1666 + "/" + "z" * 40),
                         pane("1.0", title="build", talk=[{"address": f"{HOST}/work/0.0", "way": "from"}], mail={"unread": -1}, cwd=123),
                         pane("2.0", title="lone", talk=[{"address": f"{HOST}/work/99.0"}], mail={"unread": "3"}, cwd="////", alias="a" * 300),
+                    ]}).encode()
+                if proxy.mode == "lie-split" and self.command == "GET" and bare == "/v1/hosts":
+                    # A host that, the proxy says, takes a directory, home and a starter with a split, and lists
+                    # starters that are no words of the fixed list beside one that is.
+                    data = json.dumps({"hosts": [{"name": HOST, "online": True, "close": True, "cwd": True, "home": True, "start": True,
+                                                  "starters": ["sh -c 'touch /tmp/x'", "vim", 7, "claude", "../claude", "CLAUDE"]}]}).encode()
+                if proxy.mode == "lie-split" and self.command == "GET" and bare == "/v1/panes":
+                    # The listing as it is, with a directory on every pane that the host never gave: the first pane's
+                    # under no root, the others' a second one.
+                    listing = json.loads(data)
+                    for i, pane in enumerate(listing.get("panes", [])):
+                        pane["cwd"] = "/srv/www" if i == 0 else "/srv/elsewhere"
+                    data = json.dumps(listing).encode()
+                if proxy.mode == "done-hostile" and self.command == "GET" and bare == "/v1/panes":
+                    # done_at that breaks every rule, and one that is sound, on harnesses and on a shell: a string, minus
+                    # one, 10^18; beside an attention; on a parked pane; on a shell.
+                    now = int(time.time())
+                    pane = lambda path, title, **kw: {"address": f"{HOST}/work/{path}", "mode": "write", "command": "codex", "title": title, "activity": now - 60, **kw}
+                    data = json.dumps({"panes": [
+                        pane("0.0", "sound", done_at=now - 30),
+                        pane("1.0", "string", done_at="soon"),
+                        pane("2.0", "minus", done_at=-1),
+                        pane("3.0", "far", done_at=10 ** 18),
+                        pane("5.0", "waits", done_at=now - 30, attention={"kind": "done", "at": now - 30, "text": "the build is green"}),
+                        pane("6.0", "parked", done_at=now - 30, later=True, later_at=now - 10),
+                        pane("7.0", "shell", done_at=now - 30, command="bash"),
                     ]}).encode()
                 if proxy.mode == "lie-able" and self.command == "GET" and bare == "/v1/hosts":
                     # A host whose agent, the proxy says, starts sessions, closes panes and holds mail.

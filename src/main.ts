@@ -2,7 +2,7 @@ import { waitForEvenAppBridge, type EvenAppBridge } from '@evenrealities/even_hu
 import { App } from './app.ts'
 import type { Page } from './glasses.ts'
 import { isLoopback } from './protocol.ts'
-import { mountPhone, plog, showOpenPane } from './phone.ts'
+import { mountPhone, offerBrief, plog, showOpenPane } from './phone.ts'
 import { TEST_BUILD, loadSettings } from './settings.ts'
 import './phone.css'
 
@@ -40,6 +40,7 @@ async function boot() {
   plog('bridge ready')
   app = new App(bridge, plog, trace)
   app.onPane = showOpenPane
+  app.onHosts = offerBrief
   // The test harness has no microphone: a generated tone stands in, in a test build from loopback only.
   app.toneMic = toneMic
   await app.start()

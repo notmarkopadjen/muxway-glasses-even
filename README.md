@@ -27,14 +27,19 @@ same app.
   *working*, *later*. Scroll moves, tap opens, hold selects two or
   three for side by side. A pane goes by the name its owner gave it, or
   by its program and what it says (*Claude · fixing the build*), with
-  its folder after it. Panes whose agents talk to each other are kept
-  together behind one bar, and a pane with unread mail says *mail 2*
-  after its name.
+  its folder after it. Inside a host the panes of one directory stand
+  together, each row behind the directory's letter, `a` to `l`, where
+  the web client draws a colour. A coding agent whose turn ended keeps
+  its check once the notice was looked at. Panes whose agents talk to
+  each other are kept together behind one bar, and a pane with unread
+  mail says *mail 2* after its name.
 - **A pane**, following its tail, with a notice's text first and its
   place beside the title, or two or three panes in columns; the menu
   moves to the next or previous pane, parks it for later, mails it,
   lays the pane it talks with beside it, closes it or splits one more
-  beside it; a tap on a host's line starts a session.
+  beside it, asking where the new pane starts (here, another directory
+  of the host, home) and whether it begins with a shell or an AI CLI
+  the host has; a tap on a host's line starts a session.
 - **Messages and mail**: what panes said to panes, oldest first, from
   a row under the inbox; one pane's mail, and a mail back to whoever
   wrote, said aloud or typed on the phone, never typed into the pane.
@@ -45,7 +50,9 @@ same app.
   Enter, `y`, `n`, numbered choices, Esc and Ctrl-C, the console keys
   and the program's commands (Claude Code's slash commands, a shell's
   starters) behind two rows; or **say it**, read the transcript back on
-  the glasses, and send.
+  the glasses, and send. A text to an AI CLI asks for a **brief
+  answer**, two or three sentences where that is enough (a setting on
+  the phone, on by default).
 - **The inbox**: every pane that waits, on every host, oldest first,
   with the notice's text and a question's choices, one row away from
   the list; *later* parks a pane from there or from its menu.

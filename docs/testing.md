@@ -9,7 +9,14 @@ mechanics.
 Tests never touch a real machine. Each run starts its own tmux server on a
 private socket, a test hub and a test host agent on loopback with throwaway
 keys and tokens, and synthetic panes. Nothing from a developer's own
-environment is read.
+environment is read: the agent and tmux run with a `PATH` (a directory
+of the test's own, then `/usr/bin:/bin`) and a `HOME` of the test's
+own, because the agent lists the AI CLIs it finds on its `PATH` and
+under its home as starters and a split with one types its name into
+the new pane. An AI CLI installed on the machine that runs the suite
+is never listed, started or named in a log; a test that needs a
+starter puts a stand-in script into that directory (`Core.starter`),
+which says that it started and waits.
 
 The glasses are the **Even Hub simulator** (`@evenrealities/evenhub-simulator`,
 a native binary on WebKitGTK) on a headless X display, with a home and

@@ -17,7 +17,9 @@ event, or while its screen moves: the listing's `activity` within ten
 seconds of the listing, the guideline's rule for every client, counted
 by the hub's clock at the listing so the word holds until the next one
 ten seconds later rather than flickering between them; **quiet**
-otherwise, with the age of its last change (`quiet 4m`). An
+otherwise, with the age of its last change (`quiet 4m`), and with the
+check `√` in place of `◌` while the listing says its turn ended
+(`done_at`; see [a turn that ended](notifications.md#a-turn-that-ended)). An
 `idle` notice while the screen still moves counts as working, not
 waiting, and draws no banner (see [notifications](notifications.md));
 on start the recent events are read, so a pane that was working is
@@ -38,7 +40,12 @@ stateDiagram-v2
     Quiet --> Waiting: a notification
     Working --> Waiting: a question, a permission, done, or idle once the screen is still
     Waiting --> Quiet: cleared by a working event or an answer
+    Waiting --> Ended: a key into the pane clears the notice, done_at stays
+    Ended --> Working: the harness works again
 ```
+
+*Ended* is quiet with the check kept: `√ Claude · quiet 4m`. It is a
+harness's state only; a shell with a `done_at` is drawn as any shell.
 
 Only one lens reshapes a screen, Claude Code's.
 
