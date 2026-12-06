@@ -85,5 +85,11 @@ same either way.
 - A flag that is not `true` (`"yes"`, `1`) is no flag: the setting is
   not offered for it and nothing is sent (S75 and the unit tests).
 - The key call cannot carry the flag: it has no argument for it.
+- Which pane runs an AI CLI is read as everywhere on the glass: by the
+  hub's command, and for Claude also by the spark in the title, which a
+  program in the pane can write. A shell that forged the spark gets the
+  flag with a text (S63). It is a wish and changes nothing typed: the
+  sentence reaches a model only through an AI CLI's own prompt hook,
+  and a shell has none.
 - The setting is a boolean in the settings record on the phone, which
   is never logged; the log's lines for an input are unchanged.

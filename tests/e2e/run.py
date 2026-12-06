@@ -329,7 +329,7 @@ def s05(run, name):
     sim.tap()
     sim.head('sent "box', "the flash", 10)
     posts = [json.loads(r["body"]) for r in proxy.requests if r["method"] == "POST" and r["bare"].endswith("/input")]
-    check(posts == [{"text": "box [31mred[0m bell nul"}, {"key": "Enter"}], str(posts))
+    check(posts == [{"text": "box [31mred[0m bell nul", "brief": True}, {"key": "Enter"}], str(posts))  # a Claude pane on a host that lists brief
     check(posts[0]["text"] == shown, f"sent {posts[0]['text']!r}, showed {shown!r}")
     check(all(r["path"].startswith("/v1/panes/alice-laptop/work/0.0/") for r in proxy.requests if r["method"] == "POST"), "a write to another pane")
     check(not any("bell" in e["message"] for e in sim.console()), "the box's text in the console")
@@ -407,7 +407,7 @@ def s08(run, name):
     sim.tap()
     sim.head("sent ", "the flash", 10)
     posts = [json.loads(r["body"]) for r in proxy.requests if r["method"] == "POST" and r["bare"].endswith("/input")]
-    check(posts == [{"text": shown}, {"key": "Enter"}], f"sent {posts}, showed {shown!r}")
+    check(posts == [{"text": shown, "brief": True}, {"key": "Enter"}], f"sent {posts}, showed {shown!r}")
 
 
 @test("S02", "The token is in no URL, no console line and on no screen", "e2e-security")
@@ -882,7 +882,7 @@ def f14(run, name):
     sim.head('sent "fix the typo in README"', "the flash", 10)
     wait_for("typed", lambda: "fix the typo in README" in core.pane(), 5)
     posts = [json.loads(r["body"]) for r in proxy.requests if r["method"] == "POST" and r["bare"].endswith("/input")]
-    check(posts == [{"text": "fix the typo in README"}, {"key": "Enter"}], str(posts))
+    check(posts == [{"text": "fix the typo in README", "brief": True}, {"key": "Enter"}], str(posts))
     sim.shot("offer-sent")
 
 
@@ -1524,7 +1524,8 @@ def s63(run, name):
     sim.choose(1)
     sim.head("sent git status", "the flash", 10)
     wait_for("typed", lambda: "git status" in core.pane(), 5)
-    check([b for _, b in posts(proxy, "/input")] == [{"text": "git status"}, {"key": "Enter"}], posts(proxy, "/input"))
+    # The forged spark reads as Claude on the glass, so the text carries the wish; what is typed is the text alone.
+    check([b for _, b in posts(proxy, "/input")] == [{"text": "git status", "brief": True}, {"key": "Enter"}], posts(proxy, "/input"))
     sim.tap()
     page = sim.head("answer build", "the answers again")
     sim.choose(len(page["items"]) - 2)
