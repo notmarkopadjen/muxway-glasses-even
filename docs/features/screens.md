@@ -126,8 +126,9 @@ working`; any other program is named with its title, `◌ vim · notes.md
 The **folder** is the last segment of the directory the pane works in,
 with a slash in front, after the name and the mail: `◌ Claude · /muxway
 · fixing the build · working`. The hub gives it (the listing's `cwd`)
-only to a token that may write the pane and only under one of the
-host's preview roots; a reader, a pane elsewhere and an older agent
+only to a token that may write the pane, wherever the directory lies
+(the core's #481; an agent older than 2026-12-08 gave it only under
+the host's preview roots); a reader and a pane whose directory is gone
 show none. It is in only while the whole row fits its width, so a long
 codename costs the folder before the state word is cut. The place,
 `host/session/window.pane`, has no room in a row of 63 bytes: the host
@@ -140,8 +141,8 @@ two projects, and never across hosts: each host's line has its own
 panes under it). A directory stands where the first of its panes stood
 in the order above, so the project of a pane that needs you leads and
 that pane leads it; the panes without a directory (a pane the token
-may not write, a pane outside the host's preview roots, an older
-agent) come last. The nine rows leave none for a heading, so the
+may not write, a pane outside the preview roots of an older agent)
+come last. The nine rows leave none for a heading, so the
 project is said on the rows: each starts with the directory's **mark**,
 the letter `a`…`l`, where the other clients draw a bar in a hue. The
 letter is the entry of the guideline's table of twelve (§1.5), worked
