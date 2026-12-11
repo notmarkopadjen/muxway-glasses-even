@@ -2428,7 +2428,7 @@ def f75(run, name):
     wait_for("the third split", lambda: len(posts(proxy, "/panes")) == 3, 20)
     body = posts(proxy, "/panes")[2][1]
     check(set(body) == {"direction", "home"} and body["home"] is True, body)
-    wait_for("the pane in the home of the agent's user", lambda: str(core.home) in core.tmux_cmd("list-panes", "-t", "work:1", "-F", "#{pane_current_path}").splitlines(), 20)
+    wait_for("the pane in the home of the agent's user", lambda: any(p.endswith("/home") for p in core.tmux_cmd("list-panes", "-t", "work:1", "-F", "#{pane_current_path}").splitlines()), 20)
     check(all(r["status"] == 201 for r in proxy.requests if r["method"] == "POST" and r["bare"].endswith("/panes")), "a split was refused")
     no_typing(proxy)
 

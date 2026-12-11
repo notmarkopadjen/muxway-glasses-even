@@ -68,12 +68,21 @@ class Core:
         self.url = f"http://127.0.0.1:{self.port}"
         self.tmux = f"mxw-glasses-{os.getpid()}-{secrets.token_hex(3)}"
         self.procs = {}
+        # The panes start in a directory no listing says: the agent tells a pane's writers its directory
+        # wherever it lies (the core's #481), but never one whose name holds a control character, which no
+        # client could send back. tmux starts a pane where the client that asked for it stands, so tmux and
+        # the agent both run there. A pane has a folder, a colour and a group only where a test puts it in a
+        # directory of its own, and none stands in the checkout. The home lies under it: an older tmux
+        # (3.4) prints the control character escaped, so a split beside such a pane finds no directory of
+        # that name and starts at home, which then must be as unsaid.
+        self.unsaid = self.dir / "unsaid\x01"
+        self.unsaid.mkdir()
         # A PATH and a HOME of the test's own for the agent and for tmux: the agent lists the AI CLIs it finds on
         # its PATH and under its home as starters, and a split with one types its name into the new pane. A CLI
         # installed on the machine that runs the suite is never listed, started or named in a log; a test that
         # wants a starter puts a stand-in into bin (starter()).
         self.bin_dir = self.dir / "bin"
-        self.home = self.dir / "home"
+        self.home = self.unsaid / "home"
         self.bin_dir.mkdir()
         self.home.mkdir()
         self.env = {**os.environ, "PATH": f"{self.bin_dir}:/usr/bin:/bin", "HOME": str(self.home), "SHELL": "/bin/bash"}
@@ -100,7 +109,7 @@ class Core:
 
     def spawn(self, name, *args):
         log = open(self.logs / f"{name}.log", "a")
-        self.procs[name] = subprocess.Popen([str(self.bin), *args], stdout=log, stderr=log, env=self.env)
+        self.procs[name] = subprocess.Popen([str(self.bin), *args], stdout=log, stderr=log, env=self.env, cwd=self.unsaid)
 
     def stop(self, name):
         p = self.procs.pop(name, None)
@@ -112,11 +121,11 @@ class Core:
                 p.kill()
 
     def tmux_cmd(self, *args):
-        return subprocess.run(["tmux", "-L", self.tmux, *args], capture_output=True, text=True, timeout=10, env=self.env).stdout.strip()
+        return subprocess.run(["tmux", "-L", self.tmux, *args], capture_output=True, text=True, timeout=10, env=self.env, cwd=self.unsaid).stdout.strip()
 
     def start(self, expose="--write"):
         shell = "env -i PATH=/usr/bin:/bin TERM=xterm LANG=C.UTF-8 PS1='$ ' bash --norc --noprofile"
-        self.tmux_cmd("-f", "/dev/null", "new-session", "-d", "-s", "work", "-n", "shell", "-x", "80", "-y", "24", shell)
+        self.tmux_cmd("-f", "/dev/null", "new-session", "-d", "-s", "work", "-n", "shell", "-x", "80", "-y", "24", "-c", str(self.unsaid), shell)
         self.tmux_cmd("select-pane", "-t", "work:0.0", "-T", "test-pane")
         self.start_hub()
         code = self.cli("hub", "pair-code", "--dir", str(self.dir / "hub"), "--host", HOST)
