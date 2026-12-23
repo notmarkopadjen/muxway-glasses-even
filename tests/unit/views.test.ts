@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { agentOf, plainHost, type Host, type Mail, type Pane, type Talk } from '../../src/protocol.ts'
 import { BANNER_Y, LINE_H, MAX_BLOCKS, RULE_H } from '../../src/glasses.ts'
 import { choiceAnswer } from '../../src/answers.ts'
-import { DESK, INBOX_ROWS, LIST_ROWS, MENU, OFFER_BYTES, answersPage, askPage, canClose, canPark, closeQuestion, confirmPage, defaultSession, deskPane, endName, heardPage, hostLine, involves, listedHosts, mailBackTo, mailEntries, mailLayout, mailPage, messagesLayout, messagesPage, paneMenu, partnerOf, sessionName, sessionPage, splitDirection, underRows, inboxLabel, inboxLayout, inboxPage, inboxWindow, isWorking, listLayout, listPage, listWindow, listenPage, markOf, moreAnswersPage, neighbour, noticeRow, offerOf, offerPage, panePage, placeWord, rowLabel, selectedPanes, sorted, splitPage, stateWord, titleOf, turning, waiting, HERE, HOME, briefFor, byProject, dirMark, isDone, placeRoom, splitFields, splitQuestion, startLabel, startPage, startRows, stateOf, stillOffered, tailPath, whereLabel, wherePage, whereRows, type Model, type Where } from '../../src/views.ts'
+import { DESK, INBOX_ROWS, LIST_ROWS, MENU, OFFER_BYTES, answersPage, askPage, canClose, canPark, closeQuestion, confirmPage, defaultSession, deskPane, endName, heardPage, hostLine, involves, listedHosts, mailBackTo, mailEntries, mailLayout, mailPage, messagesLayout, messagesPage, paneMenu, partnerOf, sessionName, sessionPage, splitDirection, underRows, inboxLabel, inboxLayout, inboxPage, inboxWindow, isWorking, listLayout, listPage, listWindow, listenPage, markOf, moreAnswersPage, neighbour, noticeRow, offerOf, offerPage, panePage, placeWord, rowLabel, selectedPanes, sorted, splitPage, stateWord, titleOf, turning, waiting, HERE, HOME, briefFor, dirMark, isDone, placeRoom, splitFields, splitQuestion, startLabel, startPage, startRows, stateOf, stillOffered, tailPath, whereLabel, wherePage, whereRows, type Model, type Where } from '../../src/views.ts'
 import { groupsOf } from '../../src/groups.ts'
 import { textWidth } from '../../src/text.ts'
 
@@ -700,7 +700,7 @@ test('the desk: the focused pane as the listing has it, else the first of its pa
   assert.deepEqual(l.what.map((w) => w.kind), ['host', 'pane', 'pane', 'pane'])
 })
 
-// --- the round of 2026-12-05: brief answers, the list by project, a turn that ended, where a new pane starts ---
+// --- the round of 2026-12-05: brief answers, the directory's mark (the list by project, taken back on 2026-12-23), a turn that ended, where a new pane starts ---
 
 const ALICE: Host = { ...plainHost('alice-laptop'), later: true, close: true, keys: 2 }
 
@@ -719,7 +719,7 @@ test('brief answers: the setting on, an AI CLI in the pane, a host that lists th
   assert.equal(briefFor([ALICE, { ...plainHost('bob-desktop'), brief: true }], claude, true), false)
 })
 
-test('the list by project: the rows of a directory adjacent inside a host, never across two, a pane without one last and unmarked', () => {
+test('the list is not grouped by directory: a host’s rows keep their order, each behind its own directory’s letter with its folder, a pane without one unmarked where it stood', () => {
   const mux = '/home/alice/src/muxway'
   const app = '/home/alice/src/app'
   const a = pane('w/0.0', { alias: 'a', cwd: mux })
@@ -727,26 +727,24 @@ test('the list by project: the rows of a directory adjacent inside a host, never
   const none = pane('w/2.0', { alias: 'none' })
   const c = pane('w/3.0', { alias: 'c', cwd: mux })
   const d = pane('w/4.0', { alias: 'd', cwd: app })
-  assert.deepEqual(byProject([a, b, none, c, d]).map((p) => p.alias), ['a', 'c', 'b', 'd', 'none'])
-  assert.deepEqual(byProject([none, b, a]).map((p) => p.alias), ['b', 'a', 'none'])
-  assert.deepEqual(byProject([]), [])
-  // The exact path: a subdirectory is another project.
-  const web = pane('w/5.0', { alias: 'web', cwd: mux + '/web' })
-  assert.deepEqual(byProject([a, web, c]).map((p) => p.alias), ['a', 'c', 'web'])
-  // The same path on two hosts is two groups: each host's line has its own panes under it.
   const other = { ...pane('w/0.0', { alias: 'far', cwd: mux }), host: 'bob-desktop', address: 'bob-desktop/w/0.0' }
   const far2 = { ...pane('w/1.0', { alias: 'far2', cwd: app }), host: 'bob-desktop', address: 'bob-desktop/w/1.0' }
   const far3 = { ...pane('w/2.0', { alias: 'far3', cwd: mux }), host: 'bob-desktop', address: 'bob-desktop/w/2.0' }
   const m = model([a, b, none, c, d, other, far2, far3], { hosts: [ALICE, plainHost('bob-desktop')] })
   const { items } = listLayout(m, NOW)
   const names = items.map((r) => (r.startsWith('── ') ? r.split(' ')[1] : /[◌√] (\w+)/.exec(r)?.[1]))
-  assert.deepEqual(names, ['alice-laptop', 'a', 'c', 'b', 'd', 'none', 'bob-desktop', 'far', 'far3', 'far2'])
-  // The mark first on each row, the same letter down a project; none without a directory.
-  assert.deepEqual(items.map((r) => (r.startsWith('── ') ? '-' : /^([a-l]) /.exec(r)?.[1] ?? '')), ['-', 'f', 'f', 'd', 'd', '', '-', 'f', 'f', 'd'])
-  // Need still leads: the project of a pane that asks stands first, and the pane first in it.
+  // The order the model gives, host by host: the two directories interleave and the pane without one stays between them.
+  assert.deepEqual(names, ['alice-laptop', 'a', 'b', 'none', 'c', 'd', 'bob-desktop', 'far', 'far2', 'far3'])
+  // The mark first on each row, the same letter for the same directory wherever the row stands; none without a directory.
+  assert.deepEqual(items.map((r) => (r.startsWith('── ') ? '-' : /^([a-l]) /.exec(r)?.[1] ?? '')), ['-', 'f', 'd', '', 'f', 'd', '-', 'f', 'd', 'f'])
+  // Every row says its directory: the folder after the name.
+  assert.deepEqual(items.map((r) => (r.startsWith('── ') ? '-' : / · (\/\w+) · /.exec(r)?.[1] ?? '')), ['-', '/muxway', '/app', '', '/muxway', '/app', '-', '/muxway', '/app', '/muxway'])
+  // No heading and no row of a directory's own: a host line and one row per pane.
+  assert.equal(items.length, 10)
+  // Need leads and nothing follows it: the pane that asks stands first, and its directory's other row stays where it was.
   const asks = { ...d, attention: 'permission' as const, attentionAt: NOW - 5 }
   const led = listLayout(model([a, b, none, c, asks], { hosts: [ALICE] }), NOW).items.filter((r) => !r.startsWith('── ') && !r.startsWith('◆'))
-  assert.deepEqual(led.map((r) => /[◌★] (\w+)/.exec(r)?.[1]), ['d', 'b', 'a', 'c', 'none'])
+  assert.deepEqual(led.map((r) => /[◌★] (\w+)/.exec(r)?.[1]), ['d', 'a', 'b', 'none', 'c'])
   // A reader is told no directory: its list is as it was.
   const readers = [pane('w/0.0', { alias: 'a', writable: false }), pane('w/1.0', { alias: 'b', writable: false })]
   assert.deepEqual(listLayout(model(readers, { hosts: [ALICE] }), NOW).items.slice(1), ['◌ a · Claude · quiet 30s · read-only', '◌ b · Claude · quiet 30s · read-only'])

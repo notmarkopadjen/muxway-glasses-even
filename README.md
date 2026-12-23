@@ -27,12 +27,12 @@ same app.
   *working*, *later*. Scroll moves, tap opens, hold selects two or
   three for side by side. A pane goes by the name its owner gave it, or
   by its program and what it says (*Claude · fixing the build*), with
-  its folder after it. Inside a host the panes of one directory stand
-  together, each row behind the directory's letter, `a` to `l`, where
-  the web client draws a colour. A coding agent whose turn ended keeps
-  its check once the notice was looked at. Panes whose agents talk to
-  each other are kept together behind one bar, and a pane with unread
-  mail says *mail 2* after its name.
+  its folder after it. Every row says its directory: it stands behind
+  the directory's letter, `a` to `l`, where the web client draws a
+  colour, and the list is not grouped by it. A coding agent whose turn
+  ended keeps its check once the notice was looked at. Panes whose
+  agents talk to each other are kept together behind one bar, and a
+  pane with unread mail says *mail 2* after its name.
 - **A pane**, following its tail, with a notice's text first and its
   place beside the title, or two or three panes in columns; the menu
   moves to the next or previous pane, parks it for later, mails it,
