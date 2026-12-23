@@ -110,11 +110,27 @@ in the code, the docs, the tests or the commits.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations and what is left as it was:
+
+- **The order is this client's own**, not strictly the listing's: need
+  first, parked last, by address between, a talk group together, as it
+  was before #113. The issue asks that no directory orders a row, and
+  none does.
+- **The letter and the folder are not on every row**: none for a pane
+  the listing gives no directory for, and no folder on a row too long
+  for it. Said on #125, as it asks, and not changed.
+- **Version 0.9.11** was chosen from `docs/releases.md`; the portal was
+  not read and nothing was packed or uploaded.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Local, against core `main` at `d2e0e6b`, in the simulator: 197 tests,
+0 failed (124 of them unit tests), run `20261223-122745-e2011a6`,
+recorded as
+[#126](https://github.com/notmarkopadjen/muxway-glasses-even/issues/126).
+Nothing was run on real glasses.
