@@ -1074,20 +1074,20 @@ def f43(run, name):
         core.new_window("notes", title="notes.md", cwd=core.preview / "src", alias="notes")
     core, proxy, sim, tok = setup(run, name, preview=True, before=before)
     page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2, "two rows", 20)
-    # The pane under the root leads with its directory's letter and stands first: the pane without one is last.
+    # The pane under the root leads with its directory's letter and stands where its address puts it: no directory moves a row.
     mark = letter(core.preview / "src") + " "
-    check(rows(page) == [mark + "◌ notes · /src · bash · notes.md · quiet", "◌ bash · test-pane · quiet"], rows(page))
+    check(rows(page) == ["◌ bash · test-pane · quiet", mark + "◌ notes · /src · bash · notes.md · quiet"], rows(page))
     sim.shot("list-named")
     long = "a title of sixty characters that leaves the row no room at all"
     core.tmux_cmd("select-pane", "-t", "work:notes.0", "-T", long)
-    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[0].startswith(mark + "◌ notes · bash · a title"), "the long title", 20)
-    check("/src" not in rows(page)[0], rows(page))
+    page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[1].startswith(mark + "◌ notes · bash · a title"), "the long title", 20)
+    check("/src" not in rows(page)[1], rows(page))
     sim.shot("list-long")
     core.tmux_cmd("select-pane", "-t", "work:notes.0", "-T", "notes.md")
     # Pages before this point already had the folder; the wait is for a newer one.
     sim.mark = len(sim.trace())
-    sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[0] == mark + "◌ notes · /src · bash · notes.md · quiet", "the folder back", 20)
-    sim.pick(0)
+    sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[1] == mark + "◌ notes · /src · bash · notes.md · quiet", "the folder back", 20)
+    sim.pick(1)
     sim.expect(lambda p: any(b.get("name") == "title" and b["lines"][0] == "◌ notes · /src · bash · notes.md" for b in p["blocks"]), "the title with the folder", 10)
     wait_for("following", lambda: following(sim), 10)
     sim.shot("pane-named")
@@ -2193,7 +2193,7 @@ def f71(run, name):
     check(took < 6, f"the row took {took:.1f} s after the event")
 
 
-# --- the round of 2026-12-05: brief answers, the list by project, a turn that ended, where a new pane starts ---
+# --- the round of 2026-12-05: brief answers, the directory's mark (the list by project, taken back on 2026-12-23), a turn that ended, where a new pane starts ---
 
 @test("S74", "Brief answers, a shell pane on a host that lists the flag: the text goes without it; asked directly, the hub refuses the flag with a key and a flag that is no boolean, and types nothing", "e2e-security")
 def s74(run, name):
@@ -2290,7 +2290,7 @@ def f72(run, name):
     sim.web("brief-setting")
 
 
-@test("F73", "The list by project: the two panes of one directory adjacent behind one letter, another directory behind its own, the pane without a directory last and unmarked; the pane page's state leads with the letter", "UI")
+@test("F73", "The list is not grouped by directory: the rows in the listing's order, the two panes of one directory apart behind one letter and one folder, another directory between them behind its own, the pane without a directory first and unmarked, no heading; the pane page's state leads with the letter", "UI")
 def f73(run, name):
     def before(core):
         core.new_window("one", cwd=core.preview / "src")
@@ -2300,12 +2300,14 @@ def f73(run, name):
     src, other = letter(core.preview / "src"), letter(core.preview / "other")
     page = sim.expect(lambda p: listed(p) and len(rows(p)) == 4, "four rows", 20)
     check(rows(page) == [
-        f"{src} ◌ bash · one · /src · quiet",
-        f"{src} ◌ bash · three · /src · quiet",
-        f"{other} ◌ bash · two · /other · quiet",
         "◌ bash · test-pane · quiet",
+        f"{src} ◌ bash · one · /src · quiet",
+        f"{other} ◌ bash · two · /other · quiet",
+        f"{src} ◌ bash · three · /src · quiet",
     ], rows(page))
-    sim.shot("list-projects")
+    # A host line and a row per pane: no directory has a heading or a row of its own.
+    check(len(allrows(page)) == 5 and allrows(page)[0].startswith("── "), allrows(page))
+    sim.shot("list-directories")
     # The listing itself gives the directories, and the app asked for no colour map: the glasses read no pins.
     status, body = direct(core.url, tok, "GET", "/v1/panes", accept="application/json")
     cwds = {p["address"]: p.get("cwd") for p in json.loads(body)["panes"]}
@@ -2366,8 +2368,8 @@ def f75(run, name):
     entry = host_entry(core, tok)
     check(entry.get("cwd") is True and entry.get("home") is True and entry.get("start") is True and entry.get("starters") == ["claude"], entry)
     page = sim.expect(lambda p: listed(p) and len(rows(p)) == 3, "three rows", 20)
-    check(rows(page)[0] == f"{letter(src)} ◌ bash · one · /src · quiet", rows(page))
-    sim.pick(0)
+    check(rows(page)[1] == f"{letter(src)} ◌ bash · one · /src · quiet", rows(page))
+    sim.pick(1)
     sim.expect(has_title("◌ bash · one · /src"), "the pane", 10)
     wait_for("following", lambda: following(sim), 10)
 

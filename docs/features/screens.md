@@ -90,7 +90,7 @@ before the hub has said so.
   f [x] ★ build · /muxway · Claude · needs permission
   f [x] √ review · /muxway · Claude · quiet 4m
 > d │ [ ] ◌ tail · /app · logs · mail 1 · active
-  │ [ ] ◐ Codex · api · working
+  f │ [ ] ◐ Codex · /muxway · api · working
   ── bob-desktop · nothing exposed ──
   → open 2 side by side
 
@@ -103,8 +103,8 @@ is in the listing, with ` · + session` where its agent starts sessions
 (a tap on the line asks for a [new session](#new-panes-and-sessions));
 offline hosts are named in the hint, `○ carol-pc offline`, and spend no
 row. Under its line, one row per pane, those that need you first, the
-panes parked for later last, then by address, and then **gathered by
-project** (below): the directory's letter, the mark (`★` asks a
+panes parked for later last, then by address, and **never gathered by
+directory** (below): the directory's letter, the mark (`★` asks a
 question or needs permission, `√` done, `○` idle, `◐` turning while the
 pane works, `◌` nothing reported, `zz` parked for
 [later](notifications.md#later)), the name, its mail, the folder, the
@@ -134,29 +134,32 @@ codename costs the folder before the state word is cut. The place,
 `host/session/window.pane`, has no room in a row of 63 bytes: the host
 is its line, and the [pane page](#the-pane) shows the rest.
 
-**By project.** Inside a host the rows of one directory stand
-together, as on every client (the core's guideline, §1.3: the exact
-path of the listing's `cwd`, so two subdirectories of a repository are
-two projects, and never across hosts: each host's line has its own
-panes under it). A directory stands where the first of its panes stood
-in the order above, so the project of a pane that needs you leads and
-that pane leads it; the panes without a directory (a pane the token
-may not write, a pane outside the preview roots of an older agent)
-come last. The nine rows leave none for a heading, so the
-project is said on the rows: each starts with the directory's **mark**,
-the letter `a`…`l`, where the other clients draw a bar in a hue. The
-letter is the entry of the guideline's table of twelve (§1.5), worked
-out from the path alone, FNV-1a over its bytes, `mod 12`, so the
-glasses and the web agree with nothing stored: `/home/alice/src/muxway`
-is entry 5, `cyan` on the web and `f` here. A pane without a directory
-has no letter and its row starts where it always did. The glasses read
-no pinned colours (`GET /v1/colours` is never asked): a directory its
-owner pinned another colour on elsewhere keeps the formula's letter
-here. The letter goes before the group's bar and the selection's box;
-the folder after the name is kept, and says the directory in words. A
-talk group whose panes are in two directories is split by the
-gathering, each of its rows keeping the bar. *Next pane* and the
-columns keep the order they had: need first, across hosts.
+**Every row says its directory.** The list is not grouped by
+directory (the core's guideline, §1.3, as the owner decided on
+2026-12-22, taking back the groups this list drew from 2026-12-05):
+inside a host the rows stand in the order above and no directory moves
+one, there is no heading, and the panes without a directory (a pane the
+token may not write, a pane outside the preview roots of an older
+agent) stand where their address puts them, not last. A row says its
+directory twice, in the room a row of 63 bytes has: it starts with the
+directory's **mark**, the letter `a`…`l`, where the other clients draw
+a bar in a hue, and carries the **folder** after the name, where the
+web has a column for the path. Two rows of one directory show the same
+letter and the same folder, which is what ties them together wherever
+they stand. The letter is the entry of the guideline's table of twelve
+(§1.5), worked out from the path alone, FNV-1a over its bytes,
+`mod 12`, so the glasses and the web agree with nothing stored:
+`/home/alice/src/muxway` is entry 5, `cyan` on the web and `f` here.
+The letter is of the exact path of the listing's `cwd`, so two
+subdirectories of a repository have two letters. A pane without a
+directory has no letter and no folder, and its row starts where it
+always did; a row too long for its width loses the folder and keeps the
+letter. The glasses read no pinned colours (`GET /v1/colours` is never
+asked): a directory its owner pinned another colour on elsewhere keeps
+the formula's letter here. The letter goes before the group's bar and
+the selection's box. A talk group stays together behind its bar,
+whatever directories its panes are in. *Next pane* and the columns
+keep the same order: need first, across hosts.
 
 The first row is the **desk** while the hub holds one, `» desk · build`:
 the view the owner's other clients share (the web and the phone write
@@ -702,13 +705,13 @@ page is refused; the device itself says nothing.
   lists starters that are no words and names directories the host
   never gave gets one row for the one real word, and the pick it
   tempted earns the hub's `400`: no pane is made (S79).
-- A pane's directory is **text**: hashed for its letter, compared for
-  the grouping, drawn from its tail, never opened or completed. It is
+- A pane's directory is **text**: hashed for its letter, drawn from
+  its tail, never opened or completed, and it orders nothing. It is
   kept as the listing gave it or not at all: a `cwd` with a control
   character, an empty segment or more than 1024 bytes is no directory,
   so no letter, no folder and no row on the where page (S50). The hub
   gives `cwd` only for a pane the token may write, so a reader's list
-  has no letters and is in the order it always had (S51). The log
+  has no letters and no folders (S51). The log
   names a split's place by its kind (`dir`, `home`) and the starter by
   its word, never a path.
 - The host lines come from the hosts call and the listing, never from

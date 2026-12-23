@@ -118,17 +118,10 @@ export function sorted(panes: Pane[]): Pane[] {
 }
 
 /**
- * A host's panes gathered by project: the rows of one directory (the listing's `cwd`, the exact path) stand together
- * where the first of them stood, in the order they had, and the panes without a directory come last. The caller
- * hands one host's panes: a project never crosses a host.
+ * The directory's mark before a row: its letter and a space, where the other clients draw a bar in a hue; nothing
+ * without a directory. The list is not gathered by directory (the guideline's §1.3): two rows of one directory are
+ * tied by the same letter and the same folder, wherever they stand.
  */
-export function byProject(panes: Pane[]): Pane[] {
-  const order: string[] = []
-  for (const p of panes) if (p.cwd && !order.includes(p.cwd)) order.push(p.cwd)
-  return order.flatMap((dir) => panes.filter((p) => p.cwd === dir)).concat(panes.filter((p) => !p.cwd))
-}
-
-/** The directory's mark before a row: its letter and a space, where the other clients draw a bar in a hue; nothing without a directory. */
 export function dirMark(p: Pick<Pane, 'cwd'>): string {
   const l = dirLetter(p.cwd)
   return l ? l + ' ' : ''
@@ -363,11 +356,11 @@ export function listLayout(m: Model, now: number): { items: string[]; what: List
     what.push({ kind: 'messages' })
   }
   const groups = groupsOf(m.panes)
-  // A line per online host, its panes under it in the order they have across the list, gathered by project.
+  // A line per online host, its panes under it in the order they have across the list: no directory moves a row.
   for (const h of listedHosts(m)) {
     items.push(hostLine(h, m.panes))
     what.push({ kind: 'host', host: h })
-    for (const p of byProject(m.panes.filter((x) => x.host === h.name))) {
+    for (const p of m.panes.filter((x) => x.host === h.name)) {
       items.push(rowLabel(p, now, m.selecting ? (m.selected.includes(paneKey(p)) ? 'on' : 'off') : 'none', groups.has(p.address)))
       what.push({ kind: 'pane', pane: p })
     }
