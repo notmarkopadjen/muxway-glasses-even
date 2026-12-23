@@ -21,7 +21,7 @@ scripts/pack.sh https://<your hub> <your package id> muxway.ehpk
 |---|---|---|
 | `package_id` | yours, via `pack.sh` | reverse-domain, lowercase, three segments |
 | `name` | `muxway` | 6 of 20 characters, no "Even" |
-| `version` | `0.9.10` | greater than every build in the portal; see [releases](releases.md) | three-part semver |
+| `version` | `0.9.11` | greater than every build in the portal; see [releases](releases.md) | three-part semver |
 | `edition` | `202601` | exact |
 | `min_sdk_version` | `0.0.16` | the SDK the page is built against |
 | `min_app_version` | `2.2.10` | stamped by `evenhub pack` |
@@ -59,10 +59,10 @@ Scroll moves, tap opens, hold starts a selection (on a pane, the menu), double t
 No account, no analytics, no server of ours: you point the app at your own muxway hub, and spoken replies go to the transcriber you configured on it. Source: github.com/notmarkopadjen/muxway-glasses-even
 ```
 
-**Changelog** (0.9.10)
+**Changelog** (0.9.11)
 
 ```
-The pane list is organised by project: inside a host the panes of one directory stand together, each row starting with the directory's letter, a to l, where the web client draws a colour. A coding agent whose turn ended keeps its check after you have looked at the notice, without the word done, so you still see which ones are finished. + pane now asks where the new pane starts (here, another directory of that host, or home) and, where the host has AI CLIs installed, whether it begins with a shell or one of them. And a text you send to an AI CLI from the glasses asks for a brief answer, two or three sentences where that is enough; the setting is on the phone screen, on by default.
+Every row of the pane list says its directory: it starts with the directory's letter, a to l, where the web client draws a colour, and carries the folder after the name. The list is not grouped by directory: the panes stay in their own order. A coding agent whose turn ended keeps its check after you have looked at the notice, without the word done, so you still see which ones are finished. + pane now asks where the new pane starts (here, another directory of that host, or home) and, where the host has AI CLIs installed, whether it begins with a shell or one of them. And a text you send to an AI CLI from the glasses asks for a brief answer, two or three sentences where that is enough; the setting is on the phone screen, on by default.
 ```
 
 **Category**: Productivity (developer tools if offered)
