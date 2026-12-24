@@ -31,10 +31,12 @@ sequenceDiagram
   **toast** in the hint line for ten seconds, brightest (`★ build: Claude
   needs your permission to use Bash`), reads the list again, and reads the
   pane again when it is the open one. `working` clears the mark and
-  gives the row the word *working*. An `idle` on a harness whose screen
-  still moves draws no toast and shows working: Claude is at its prompt
+  gives the row the word *working*. An `idle` on an open pane whose rows
+  still change draws no toast and shows working: Claude is at its prompt
   but its background tasks still print, so the pane is not waiting on
-  you; the words follow once the screen is still ([lenses](lenses.md)).
+  you; the words follow once the rows are still ([lenses](lenses.md)).
+  On the list an `idle` is an idle, with its toast: nothing there says
+  the pane still prints.
 - The pane page leads with the notice's text for a question or a
   permission, and the [inbox](screens.md#the-inbox) carries the text and
   a question's choices under every row.
@@ -87,7 +89,7 @@ stateDiagram-v2
 |---|---|
 | attention `done` (with or without `done_at`) | `√ Claude · /muxway · done`, among the waiting, in the inbox |
 | `done_at`, no attention, a harness that is still | `√ Claude · /muxway · quiet 4m`, among the quiet |
-| `done_at`, and the harness works (its event, or its screen moves) | `◐ Claude · /muxway · working` |
+| `done_at`, and the harness works (its event, or an open pane's rows change) | `◐ Claude · /muxway · working` |
 | `done_at` on a parked pane | `zz Claude · /muxway · later` |
 | `done_at` on a shell or any program that is no harness | `◌ bash · quiet 4m`, as before |
 | no `done_at` (an agent before 2026-12-04) | `◌ Claude · /muxway · quiet 4m`, as before |

@@ -66,7 +66,7 @@ flag, and its `Enter` comes right after it.
 | a text to a shell or any other program | no |
 | a host that does not list `brief` (an older hub or agent, or `--no-brief` on the host) | no |
 | a key: `Enter`, `Esc`, `Ctrl-C`, the console keys | never |
-| a question's choice (`POST …/answer`), a mail, a session's name | never: they are not input |
+| a question's choice (`POST …/answer`), a mail | never: they are not input |
 
 An AI CLI the host's agent has no hint for (aider, goose, Amp, Cursor)
 is typed into as before and gives no hint; the hub's answer is the

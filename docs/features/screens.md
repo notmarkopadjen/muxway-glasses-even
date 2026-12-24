@@ -5,12 +5,13 @@ Four gestures reach everything:
 | Gesture | Does |
 |---|---|
 | scroll | moves the cursor on the pane list; by entry on the inbox, the messages and the mail; marks the next or previous column on the columns; moves the highlight in a list; pages the pane |
-| tap | opens the row under the cursor (the inbox, the messages and a new session from their rows); on the columns, opens the marked pane; on a pane, its answers (or reads it again when it is read-only); in the inbox, the pane of the entry; in the messages, the mail page or the two panes side by side; on the mail page, mail back |
+| tap | opens the row under the cursor (the inbox and the messages from their rows; a host's line opens nothing); on the columns, opens the marked pane; on a pane, its answers (or reads it again when it is read-only); in the inbox, the pane of the entry; in the messages, the mail page or the two panes side by side; on the mail page, mail back |
 | hold | on the pane list, starts selection mode with the row under the cursor selected; on a pane, the OS menu ([the pane](#the-pane)); on the inbox, Later or Wake for the entry; on the mail page, Mail and Messages |
 | double tap | back one page; leaves selection mode; from the pane list, out of the app, which the OS confirms first |
 
 Every page is text from the top of the glasses down to a **hint** at the
-foot, which names the gestures that work on the page. There is no status
+foot, which names the gestures that work on the page; the pane page
+alone has none, and gives that row to [the pane](#the-pane). There is no status
 line: the list's order and marks say which panes need you. A notification
 arrives as a **banner**, the hint's box brighter, for ten seconds; the
 result of an answer flashes on the pane for four.
@@ -86,7 +87,7 @@ before the hub has said so.
 ```
   ◆ inbox · 2 waiting
   » messages · mail 3
-  ── alice-laptop · online · + session ──
+  ── alice-laptop · online ──
   f [x] ★ build · /muxway · Claude · needs permission
   f [x] √ review · /muxway · Claude · quiet 4m
 > d │ [ ] ◌ tail · /app · logs · mail 1 · active
@@ -99,9 +100,8 @@ before the hub has said so.
 
 The list groups by **host**, as every client does: a line per online
 host, `── name · online ──`, or `nothing exposed` when none of its panes
-is in the listing, with ` · + session` where its agent starts sessions
-(a tap on the line asks for a [new session](#new-panes-and-sessions));
-offline hosts are named in the hint, `○ carol-pc offline`, and spend no
+is in the listing. The line starts nothing and a tap on it does nothing:
+the glasses [start no session](#new-panes); offline hosts are named in the hint, `○ carol-pc offline`, and spend no
 row. Under its line, one row per pane, those that need you first, the
 panes parked for later last, then by address, and **never gathered by
 directory** (below): the directory's letter, the mark (`★` asks a
@@ -191,17 +191,24 @@ what is known:
 | done, idle | `done`, `idle` |
 | nothing now, but a harness's turn ended and it has not worked since (`done_at`) | the quiet word, `quiet 4m`, behind the check `√` instead of `◌` ([a turn that ended](notifications.md#a-turn-that-ended)) |
 | later, the owner's own mark | `later`, and whatever waits underneath after it: `later · needs permission` |
-| a harness: working, in its last event, or its screen changed in the last ten seconds; or idle while the screen still moves | `working` |
-| any other program, and the pane wrote something in the last ten seconds | `active` |
-| nothing, and the screen has been still for ten seconds or more | `quiet 4m` |
+| a harness: working, in its last event; or, for a pane the glasses have open, its rows changed in the last ten seconds, an idle notice and all | `working` |
+| any other program, and its window wrote something in the last ten seconds | `active` |
+| nothing, and the window has been still for ten seconds or more | `quiet 4m` |
 
-`active` and `quiet` come from the pane's last activity in the listing,
-the ten seconds counted at the listing so a word holds until the next
-one; `working` is the harness's own word, from its hook or the host's
-watcher ([notifications](notifications.md)), or its moving screen: a
-Claude Code at work redraws its spinner, one waiting at its prompt is
-`quiet` and the age grows; an `idle` notice while the screen still
-moves counts as working ([lenses](lenses.md)).
+`active` and `quiet` come from the listing's `activity`, which is the
+last output of the pane's **window**: tmux keeps that time per window,
+not per pane, so panes that share a window share it. That is why it
+never makes a harness work: one busy Claude would turn the mark of
+every pane beside it, and did until 2026-12-24. A harness within those
+ten seconds says nothing after its name, and `quiet` with the age
+after. `working` is the harness's own word, from its hook or the
+host's watcher ([notifications](notifications.md)); and for a pane the
+glasses read (the open pane, the columns), also the rows changing in
+front of the wearer, as the web has it: a read that differs from the
+one before it, the first read and the glasses' own input left out. An
+`idle` notice while those rows still change counts as working
+([lenses](lenses.md)). So a harness without muxway's hooks is working
+on the list only once it has been opened.
 
 The mark and the word are the whole of a state on the glasses: the
 display has no paint for one. A working pane's row and title are drawn
@@ -222,9 +229,8 @@ font's pitch, with a **cursor**, `>`, before the row it is on; the
 scroll moves it and the rows slide under it. With more rows than fit
 the hint starts with where the window sits, `4–10 of 200`; a host that
 is offline is named there first, `○ alice-laptop offline`. A **tap**
-opens the pane under the cursor; on a host's line with `+ session` it
-asks for a new session's name, on the inbox and messages rows it opens
-those pages. A list of two hosts shows five panes at a time where it
+opens the pane under the cursor; on a host's line it does nothing, on
+the inbox and messages rows it opens those pages. A list of two hosts shows five panes at a time where it
 showed seven: the inbox row, the messages row and the host lines are
 what the rows go to.
 
@@ -305,9 +311,9 @@ the three bodies, the unseen corner square that takes the gestures and
 the hint are the page's eight containers, so the gap between the
 columns is the separation. The last title ends short of that corner.
 
-Every screen ends the same way: the hint is a box with exactly one
-line inside, the banner's shape, and its top edge is the rule above the
-footer. A banner is the same box, brighter.
+Every screen but the pane's ends the same way: the hint is a box with
+exactly one line inside, the banner's shape, and its top edge is the
+rule above the footer. A banner is the same box, brighter.
 
 The **scroll marks a column** and opens nothing: forward marks the next
 one, or the first when none is marked; back the previous one, or the
@@ -354,12 +360,40 @@ connection`, `not found`); after an answer the state flashes what
 happened for a few seconds (`sent y, Enter`, `read only`), and after
 the menu's Later or Wake `parked` or `woken`. For a question or a
 permission the body leads with the **notice's text**, the mark and the
-words as the toast said them, and the pane's lines follow, seven
-instead of eight. The body is the last lines of the pane, `GET
+words as the toast said them, and the pane's lines follow, one fewer
+for it. The body is the last lines of the pane, `GET
 /v1/panes/{address}` in text mode with `lines` (setting, default 200)
 and `width=400`, wrapped by the app to the body's width, through the
-[lens](lenses.md): eight lines, down to the hint's edge. Claude Code's
-input box is not drawn; what it holds is the first answer.
+[lens](lenses.md). Claude Code's input box is not drawn; what it holds
+is the first answer.
+
+**The last row** is the pane's, not a legend of gestures (the owner,
+2026-12-24: the row is one line of the pane in nine). What it holds,
+the first that applies:
+
+| When | The last row | Lines of the pane |
+|---|---|---|
+| a banner: a notification, an error | the banner in its box, as on every page | eight |
+| Claude Code's input box holds a proposed reply | the reply in the box, one line, cut with `…` when longer: `» "run the tests again"` | eight |
+| else | the pane's newest line, without a box | nine |
+
+```
+◌ review · /muxway        work/0.1     ○ review · /muxway        work/0.1
+──────────────────────────────────     ──────────────────────────────────
+ eight lines of the pane                eight lines of the pane
+ …                                      …
+ the ninth, its newest                 ┌──────────────────────────────────┐
+                                       │» "run the tests again"           │
+                                       └──────────────────────────────────┘
+```
+
+So a box under a pane that is no banner means one thing: there is a
+reply to push. The tap opens the answers as ever, with that reply
+[first](#answers-and-confirmation), and its confirmation shows every
+word. The box coming or going rebuilds the page once (its border is the
+container's shape); everything else on the page is still a text change.
+A reader's pane, a lens that is off and any program but Claude Code
+never have a proposal.
 
 - **Following**: at the bottom, the pane is read every *follow* seconds
   with `If-None-Match`, and a `304` costs nothing on the glasses.
@@ -373,7 +407,7 @@ input box is not drawn; what it holds is the first answer.
 - **Scroll up** pages back and pauses following; **scroll down** pages
   forward, and past the last page following resumes.
 - **Tap** opens the answers on a writable pane; on a read-only pane it
-  reads the pane again (the hint says `refresh`).
+  reads the pane again.
 - **Menu** (hold), ten entries at most, the firmware's cap, each where
   it applies: **Reveal all** / **Lens on** (the lens on); **Bottom**,
   which reads the pane again and goes to its end (Refresh has no entry
@@ -390,7 +424,7 @@ input box is not drawn; what it holds is the first answer.
   alice-laptop?`, or `end session work on alice-laptop?` for the last
   pane of its session, then back to the list; **+ pane** on a writable
   pane, which asks [where it starts and what it begins
-  with](#new-panes-and-sessions) where the host has something to ask,
+  with](#new-panes) where the host has something to ask,
   then confirms: the window is split beside on a pane twice as wide as
   tall, below otherwise, the web's rule, and the new pane opens.
 - **Double tap** goes back where the pane was opened from: the columns
@@ -440,7 +474,7 @@ sequenceDiagram
     G->>G: follow to work/0.0, blank until its own rows
 ```
 
-## New panes and sessions
+## New panes
 
 **+ pane** is the pane page's menu entry above, not a row of the list
 as on the web: the list orders a host's panes by need, so a window's
@@ -525,18 +559,10 @@ are read again at the send: a pick the host no longer offers is said,
 directory outside the host's roots or a starter it does not list
 (`400 bad_input`) reads `refused by the hub`, and nothing is made.
 
-**+ session** is a tap on a host's line that carries it, for a host
-whose agent starts sessions (`hosts[].sessions`). The name page offers
-`» glasses-1`, the first of `glasses-1`, `glasses-2`, … that is no
-session of the host, and `» Say it` when the hub transcribes; the
-phone's **send ⏎** while the page is open gives the name too. A spoken
-or typed name is folded to the hub's grammar: lowercase, spaces made
-dashes, anything outside `a-z 0-9 _ -` dropped, 32 at most; what folds
-to nothing is `not a session name`. Then Cancel / Confirm, `start
-session scratch on alice-laptop?`; Confirm posts `POST
-/v1/hosts/{host}/sessions` and the session's first pane opens. The
-hub's refusals read `that name exists`, `too many there`, `locked out,
-wait` (one creation or close per two seconds), `read only`.
+**No new session.** The glasses start panes and no sessions (the
+owner, 2026-12-24: the list is too small a place for it). A host's line
+carried `+ session` until then; the web, the phone and the feature
+phone start them.
 
 ## Answers and confirmation
 
@@ -612,7 +638,7 @@ piece's answer brought ([the echo](#the-pane); a `204` from an older
 hub, and the pane is read at once instead). A double tap on
 either page goes back without sending. The same two rows ask before
 anything else the glasses do to a host: a mail, a pane closed, a pane
-or a session started.
+started.
 
 The suggestion's confirmation is the page the [spoken
 reply](spoken-replies.md) uses: `send this to build?` over the whole
@@ -634,7 +660,7 @@ drawn and no reason is given. Rather than send the same page for ever,
 the app gives something up with each retry until the glasses take one —
 the menu labels cut short, then no menu, then the body alone without
 its title and rule, then one line naming where the wearer is. Every
-shape keeps the hint, so the gestures are always spelled out, and keeps
+shape keeps the hint (on the pane page its last row), and keeps
 the corner that takes them, so a tap still lands where it should.
 
 What this looks like when it happens: the menu stops opening on `≡`, or
@@ -689,9 +715,10 @@ page is refused; the device itself says nothing.
   the refusal in words (S60, S62).
 - The commands are the app's fixed strings, chosen by the hub's
   `command`: a title with a forged spark names no commands (S63). The
-  keys are the grammar's names. A session's name is folded to the
-  grammar on the glasses and checked again by the hub.
-- A close, a split and a session each pass Cancel / Confirm and the
+  keys are the grammar's names.
+- The glasses start no session: nothing on them reaches `POST
+  /v1/hosts/{host}/sessions`.
+- A close and a split each pass Cancel / Confirm and the
   hub's write grant, pane mark and host flags; the hub's one creation
   or close per two seconds reads `locked out, wait`.
 - Where a new pane starts and what it begins with are **picked, never

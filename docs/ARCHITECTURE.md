@@ -33,7 +33,6 @@ preflight such a page needs. The glasses see only what the page draws.
 | `POST /v1/panes/{address}/mail` | JSON `{"text"}` | a mail to the open pane or back to a sender, from the voice or the phone, confirmed |
 | `POST /v1/panes/{address}/close` | `{}` | *Close pane*, confirmed |
 | `POST /v1/windows/{host}/{session}/{window}/panes` | JSON `{"direction"}`, with `"dir"` (a directory the listing named) or `"home": true`, never both, and `"start"` (a word of the host's `starters`), each only where the host lists its flag | *+ pane*: where it starts and what it begins with, picked from rows, then confirmed; the new pane opens from the answer |
-| `POST /v1/hosts/{host}/sessions` | JSON `{"name"}` | a session from the host's line, confirmed; its first pane opens |
 | `GET /v1/panes/{address}` | text mode, `?lines=50..500&width=400&charset=latin1` (or `utf-8`), `If-None-Match` / `ETag`, `Accept: text/plain`; the answer's `Muxway-Pane` names the pane that answered | the open pane and the columns: unwrapped rows the app wraps by pixels, in the glyphs the font has; rows named as another pane's are not drawn and the listing is asked for at once |
 | `POST /v1/panes/{address}/input?read=1` | JSON `{"text"}` or `{"key"}`, one request per piece, a text with `"brief": true` when the setting is on, the pane runs an AI CLI and its host lists `brief` ([brief answers](features/brief-answers.md)), with the pane read's `lines`, `width` and `charset`; `Accept: text/plain`; the answer is the read's (`200` with the rows, `ETag`, `Muxway-Pane`) or `204` from a hub before the echo | answers, the suggestion, the phone's text, a spoken reply; a `200` is drawn as the pane's screen at once, checked as a read is; a `204` reads the pane at once as before |
 | `POST /v1/panes/{address}/answer` | JSON `{"choice"}` | a question's choice, to the process that asked |
@@ -173,7 +172,6 @@ stateDiagram-v2
     Panes --> Pane: tap the desk row, the desk's focused pane
     Panes --> Inbox: tap the inbox row
     Panes --> Messages: tap the messages row
-    Panes --> Session: tap a host's line with + session
     Panes --> Pane: tap a row
     Panes --> Panes: hold a row to select
     Panes --> Columns: tap "open N side by side"
@@ -187,7 +185,6 @@ stateDiagram-v2
     Pane --> Pane: menu, Next or Previous pane
     Pane --> Confirm: menu, Close pane or + pane
     Mail --> Listening: tap a received mail, or menu, Mail the pane
-    Session --> Confirm: the name picked, said or typed
     Pane --> Answers: tap (writable pane)
     Answers --> Keys: → keys
     Answers --> Commands: → commands
