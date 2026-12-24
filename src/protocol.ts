@@ -29,10 +29,10 @@ export interface Pane {
   attentionText: string
   /** The fixed answers of a question (muxway ask); empty otherwise. */
   choices: string[]
-  /** The pane's last activity, seconds since the epoch; 0 when unknown. */
+  /** The last output of the pane's window (tmux keeps the time per window, not per pane), seconds since the epoch; 0 when unknown. */
   activity: number
-  /** The screen changed in the ten seconds before the listing: the guideline's working, by the hub's clock. */
-  moving: boolean
+  /** The rows this client reads of the pane changed in the last ten seconds, and not by its own input: set by the app for the panes it reads. */
+  changed: boolean
   /** The harness said working in its last event. */
   working: boolean
   /** The panes this one talked with in the last ten minutes, by address; empty otherwise. */
@@ -167,7 +167,7 @@ const MAX_MAIL = 999
 /** A directory's most bytes: what the hub takes of a `dir`. */
 const MAX_CWD = 1024
 const MAX_FOLDER = 32
-/** A screen change this recent, at the listing, counts as working. */
+/** Output this recent reads as active, and a change of an open pane's rows this recent as working. */
 export const WORKING_SECONDS = 10
 const MAX_FEED = 100
 const MAX_MAILBOX = 50
@@ -300,7 +300,7 @@ function parsePane(item: unknown, now: number): Pane | null {
     attentionText: att ? str(att.text, 200) : '',
     choices: kind === 'question' ? parseChoices(att?.choices) : [],
     activity: when(o.activity, now),
-    moving: when(o.activity, now) > 0 && now - when(o.activity, now) <= WORKING_SECONDS,
+    changed: false,
     working: false,
     talk: parseTalk(o.talk),
     mail: parseMail(o.mail),

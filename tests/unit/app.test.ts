@@ -49,6 +49,8 @@ function fakeHub(stt = false, working = false) {
     }
     if (u.includes('/v1/events')) {
       if (u.includes('wait=')) await new Promise((r) => setTimeout(r, 300))
+      // The recent events say the pane works, at every start and wake: the listing's activity alone turns no mark.
+      else if (working) return new Response(JSON.stringify({ events: [{ seq: 1, at: 1, address: 'alice-laptop/work/0.0', kind: 'working', text: '' }], next: 2 }), { status: 200, headers: { 'Content-Type': 'application/json' } })
       if (working && u.includes('wait=') && !told) {
         told = true
         return new Response(JSON.stringify({ events: [{ seq: 1, at: 1, address: 'alice-laptop/work/0.0', kind: 'working', text: '' }], next: 2 }), { status: 200, headers: { 'Content-Type': 'application/json' } })

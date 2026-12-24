@@ -166,8 +166,6 @@ export const api = {
   /** One more pane in the window, beside (h) or below (v), started where and with what the fields say (none: where the split pane stands, with the shell); the new pane comes back. */
   split: (host: string, session: string, window: number, direction: 'h' | 'v', fields: { dir?: string; home?: true; start?: string } = {}) =>
     call('POST', `/v1/windows/${at(host)}/${at(session)}/${window}/panes`, { body: JSON.stringify({ direction, ...fields }), json: true }),
-  /** A new session on the host; its first pane comes back. */
-  session: (host: string, name: string) => call('POST', `/v1/hosts/${at(host)}/sessions`, { body: JSON.stringify({ name }), json: true }),
   /** Whether the hub has a transcriber: 204, or 404 which the caller reads as no. */
   transcribeProbe: () => call('GET', '/v1/transcribe'),
   /** A 16 kHz mono WAV to text; the transcriber may take a while. */

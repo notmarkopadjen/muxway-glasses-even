@@ -138,6 +138,8 @@ export interface Page {
   hintLevel: number
   /** The hint drawn as a banner, bordered and bright: a toast. */
   hintBorder?: boolean
+  /** The hint's container without its box: a line of the page's own text, in the hint's place. */
+  hintBare?: boolean
   blocks: Block[]
   charts: Chart[]
   items: string[]
@@ -177,6 +179,7 @@ export function listRow(s: string): string {
 function geometry(p: Page): string {
   return JSON.stringify([
     p.kind,
+    !!p.hintBare,
     p.items,
     p.blocks.map((b) => [b.x, b.y, b.w, b.h, !!b.border, b.pad, !!b.capture]),
     p.charts.map((c) => [c.x, c.y, c.w, c.h]),
@@ -255,7 +258,7 @@ export class Glasses {
     // the same box, brighter, so a toast is an upgrade and not a rebuild.
     const blocks = p.blocks.slice(0, MAX_BLOCKS)
     const caught = p.kind === 'list' || blocks.some((b) => b.capture)
-    const textObject = [this.text(ID_HINT, 'hint', 0, BANNER_Y, CANVAS_W, HINT_H + 2 * BANNER_PAD, hintText(p.hint), p.hintLevel, caught ? 0 : 1, 2, true, BANNER_PAD)]
+    const textObject = [this.text(ID_HINT, 'hint', 0, BANNER_Y, CANVAS_W, HINT_H + 2 * BANNER_PAD, hintText(p.hint), p.hintLevel, caught ? 0 : 1, 2, !p.hintBare, BANNER_PAD)]
     blocks.forEach((b, i) => textObject.push(this.text(ID_BLOCK0 + i, 'b' + i, b.x, b.y, b.w, b.h, heavy(b) ? ' ' : blockText(b), b.level, b.capture ? 1 : 0, 3 + i, !!b.border, b.pad ?? BORDER_PAD)))
     const imageObject = this.fitting(p.charts).map(
       (c, i) => new ImageContainerProperty({ xPosition: c.x, yPosition: c.y, width: c.w, height: c.h, containerID: ID_CHART0 + i, containerName: 'c' + i, zOrderIndex: 12 + i }),
@@ -361,6 +364,7 @@ export class Glasses {
     const b = this.last
     const parts: string[] = []
     if (a.kind !== b.kind) parts.push('kind')
+    if (!!a.hintBare !== !!b.hintBare) parts.push('hint box')
     if (JSON.stringify(a.items) !== JSON.stringify(b.items)) parts.push('items')
     if (JSON.stringify(a.blocks.map((x) => [x.x, x.y, x.w, x.h, !!x.border, x.pad, !!x.capture])) !== JSON.stringify(b.blocks.map((x) => [x.x, x.y, x.w, x.h, !!x.border, x.pad, !!x.capture]))) parts.push('blocks')
     if (JSON.stringify(a.charts.map((c) => [c.x, c.y, c.w, c.h])) !== JSON.stringify(b.charts.map((c) => [c.x, c.y, c.w, c.h]))) parts.push('charts')

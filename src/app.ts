@@ -30,15 +30,13 @@ type View =
   | { kind: 'where'; pane: Pane; rows: V.Where[] }
   /** + pane: what it begins with, after the place (null: nothing was asked about it). */
   | { kind: 'start'; pane: Pane; where: V.Where | null; rows: V.Start[] }
-  /** The name for a new session on the host. */
-  | { kind: 'session'; host: Host; dflt: string }
   /** The feed, whole or one pane's exchanges. */
   | { kind: 'messages'; about: Pane | null }
   /** One pane's mail. */
   | { kind: 'mail'; pane: Pane }
 
-/** What a spoken text is for: the pane it is typed into, the pane it is mailed to (and the one it is read from), or a session's name. */
-type VoiceTarget = { kind: 'input'; pane: Pane } | { kind: 'mail'; pane: Pane; to: Pane } | { kind: 'session'; host: Host }
+/** What a spoken text is for: the pane it is typed into, or the pane it is mailed to (and the one it is read from). */
+type VoiceTarget = { kind: 'input'; pane: Pane } | { kind: 'mail'; pane: Pane; to: Pane }
 
 interface Voice {
   phase: 'recording' | 'working' | 'review' | 'error'
@@ -96,7 +94,7 @@ export class App {
   private listBusy = false
   private listTimer: ReturnType<typeof setTimeout> | null = null
   /** What was read of each pane, by key (paneKey: the host and the id, so a reader is one pane's whatever its address); the pages wrap it to their width. */
-  private readers = new Map<string, V.Reader & { etag: string }>()
+  private readers = new Map<string, V.Reader & { etag: string; readAt: number; typedAt: number }>()
   private readBusy = false
   private readTimer: ReturnType<typeof setTimeout> | null = null
   private offset = 0
@@ -307,7 +305,7 @@ export class App {
   private watched(): Pane[] {
     const v = this.top
     if (v.kind === 'pane' || v.kind === 'answers' || v.kind === 'more' || v.kind === 'confirm' || v.kind === 'offer' || v.kind === 'where' || v.kind === 'start') return [v.pane]
-    if ((v.kind === 'listen' || v.kind === 'heard') && v.target.kind !== 'session') return [v.target.pane]
+    if (v.kind === 'listen' || v.kind === 'heard') return [v.target.pane]
     if (v.kind === 'split') return this.columns()
     return []
   }
@@ -375,9 +373,8 @@ export class App {
           const a = await api.pane(p.address, this.readers.get(paneKey(p))?.etag ?? '')
           if (this.took(p, a, 'GET pane')) this.log(`GET pane ${a.status} ${a.body.length} chars ${Date.now() - t0} ms`)
         } catch (e) {
-          const r = this.readers.get(paneKey(p)) ?? { raw: [], error: null, etag: '' }
+          const r = this.reader(p)
           r.error = await this.failed(e, 'GET pane')
-          this.readers.set(paneKey(p), r)
           if (!this.foreground) return
           // No pane at the address while the listing names one there: the window changed since. The listing says
           // where the pane is now, or that it is gone; a listing that does not name it has said its word already.
@@ -404,14 +401,32 @@ export class App {
       if (this.panes.some((x) => paneKey(x) === paneKey(p))) this.scheduleList(0)
       return false
     }
-    const r = this.readers.get(paneKey(p)) ?? { raw: [], error: null, etag: '' }
+    const r = this.reader(p)
+    const now = Date.now()
     if (a.status !== 304) {
-      r.raw = splitRows(a.body)
+      const rows = splitRows(a.body)
+      // A change counts against a read no older than two follows: after a pause the rows say nothing of when.
+      r.changedAt = V.changeTime(r, rows, now, { fresh: r.readAt > 0 && now - r.readAt <= 2 * getSettings().every * 1000 + V.OWN_MS, own: what === 'POST input', typedAt: r.typedAt })
+      r.raw = rows
       r.etag = a.etag
     }
+    r.readAt = now
     r.error = null
-    this.readers.set(paneKey(p), r)
     return true
+  }
+
+  /** The pane's reader, made on its first use. */
+  private reader(p: Pane) {
+    const key = paneKey(p)
+    let r = this.readers.get(key)
+    if (!r) this.readers.set(key, (r = { raw: [], error: null, etag: '', changedAt: 0, readAt: 0, typedAt: 0 }))
+    return r
+  }
+
+  /** Says of every pane whether the rows read of it changed just now: what working is drawn from, beside the events. */
+  private markChanged() {
+    const now = Date.now()
+    for (const p of this.panes) p.changed = V.changedLately(this.readers.get(paneKey(p)), now)
   }
 
   /** The pieces of an input, each with the screen once it landed; whether the last one's screen was drawn in. */
@@ -419,6 +434,8 @@ export class App {
     let echoed = false
     for (const p of pieces) {
       if (p.text === undefined && p.key === undefined) continue
+      // What the pane shows next is this input's doing, not the harness's work.
+      this.reader(pane).typedAt = Date.now()
       // The wish for a brief answer goes with a text, never with a key: the key call cannot carry it.
       const a = p.text !== undefined ? await api.text(pane.address, p.text, V.briefFor(this.hosts, pane, getSettings().brief)) : await api.key(pane.address, p.key!)
       echoed = a.status === 200 && this.took(pane, a, 'POST input')
@@ -528,6 +545,7 @@ export class App {
       }
       // A parked pane keeps the kind underneath and stays quiet: no toast. Nor does an idle on a
       // harness whose screen still moves: it is working, and the words follow once the screen stops.
+      this.markChanged()
       if (!pane?.later && !(kind === 'idle' && pane && V.isWorking(pane))) {
         this.toast = { text: `${V.MARK[kind]} ${name}: ${text || V.WORDS[kind]}`, until: Date.now() + TOAST_MS }
         this.detail(`toast ${kind} on ${name}`)
@@ -587,7 +605,7 @@ export class App {
     if (e.sysEvent) {
       switch (sys) {
         case OsEventTypeList.CLICK_EVENT:
-          if (!['answers', 'confirm', 'more', 'ask', 'session', 'where', 'start'].includes(this.top.kind)) await this.onTap()
+          if (!['answers', 'confirm', 'more', 'ask', 'where', 'start'].includes(this.top.kind)) await this.onTap()
           break
         case OsEventTypeList.FOREGROUND_EXIT_EVENT:
           if (Date.now() - this.menuAt > MENU_CLOSE_MS) this.sleep()
@@ -709,7 +727,7 @@ export class App {
       return
     }
     if (v.kind !== 'pane') return
-    const { size, total } = V.pageSize(v.pane, this.readers.get(paneKey(v.pane)), getSettings().lens, this.reveal)
+    const { size, total } = V.pageSize(this.model(), v.pane, this.readers.get(paneKey(v.pane)), this.reveal)
     const pages = Math.max(1, Math.ceil(total / size))
     const was = this.offset
     if (dir < 0) this.offset = Math.min(pages - 1, this.offset + 1)
@@ -755,7 +773,7 @@ export class App {
           await this.openInbox()
           break
         case 'host':
-          if (row.host.sessions && !this.selecting) await this.push({ kind: 'session', host: row.host, dflt: V.defaultSession(this.panes, row.host.name) })
+          // A host's line opens nothing: the glasses start no session (the owner, 2026-12-24).
           break
         case 'messages':
           if (!this.selecting) await this.openMessages(null)
@@ -944,9 +962,6 @@ export class App {
     } else if (v.kind === 'start') {
       const s = v.rows[idx]
       if (s) await this.askSplit(v.pane, v.where, s)
-    } else if (v.kind === 'session') {
-      if (idx === 0) await this.askSession(v.host, v.dflt)
-      else if (idx === 1 && this.canSpeak && getSettings().voice) await this.beginVoice({ kind: 'session', host: v.host }, false)
     } else if (v.kind === 'ask') {
       this.stack.pop()
       await this.redraw()
@@ -1012,7 +1027,7 @@ export class App {
     return this.panes.find((x) => paneKey(x) === key) ?? pane
   }
 
-  /** The pane a view is about, for the follow and the word when it is gone; none for the list, the inbox, the columns, the whole feed and a session's name. */
+  /** The pane a view is about, for the follow and the word when it is gone; none for the list, the inbox, the columns and the whole feed. */
   private viewPane(v: View): Pane | undefined {
     switch (v.kind) {
       case 'pane':
@@ -1029,7 +1044,7 @@ export class App {
         return v.about ?? undefined
       case 'listen':
       case 'heard':
-        return v.target.kind === 'session' ? undefined : v.target.pane
+        return v.target.pane
       default:
         return undefined
     }
@@ -1053,7 +1068,6 @@ export class App {
       case 'listen':
       case 'heard': {
         const t = v.target
-        if (t.kind === 'session') return v
         return { ...v, target: t.kind === 'mail' ? { ...t, pane: q, to: paneKey(t.to) === paneKey(q) ? q : t.to } : { ...t, pane: q } }
       }
       default:
@@ -1084,6 +1098,7 @@ export class App {
       const r = this.readers.get(key)
       if (r) {
         r.raw = []
+        r.readAt = 0
         r.etag = ''
         r.error = null
       }
@@ -1346,19 +1361,6 @@ export class App {
     this.scheduleList(0)
   }
 
-  /** The session's name folded to the grammar, then Cancel / Confirm; the name page it came from is left behind. */
-  private async askSession(host: Host, raw: string) {
-    const name = V.sessionName(raw)
-    if (!name) {
-      this.toast = { text: 'not a session name', until: Date.now() + NOTE_MS }
-      this.later(NOTE_MS)
-      await this.redraw()
-      return
-    }
-    if (this.top.kind === 'session') this.stack.pop()
-    await this.push({ kind: 'ask', question: `start session ${name} on ${host.name}?`, act: () => this.session(host, name) })
-  }
-
   /** A message for the pane's process, held by its host and never typed; the words land on the pane page or the hint. */
   private async mail(held: Pane, text: string) {
     const to = this.current(held)
@@ -1372,20 +1374,6 @@ export class App {
     if (this.top.kind === 'pane') this.flash = { text: words, until: Date.now() + FLASH_MS }
     else this.toast = { text: words, until: Date.now() + NOTE_MS }
     this.later(FLASH_MS)
-    await this.redraw()
-    this.scheduleList(0)
-  }
-
-  private async session(host: Host, name: string) {
-    try {
-      const a = await api.session(host.name, name)
-      const q = parseOne(a.body)
-      this.log(`session ${name} on ${host.name}`, 'ok')
-      if (q) await this.openPane(q, false)
-    } catch (e) {
-      this.toast = { text: await this.failed(e, 'POST sessions'), until: Date.now() + NOTE_MS }
-      this.later(NOTE_MS)
-    }
     await this.redraw()
     this.scheduleList(0)
   }
@@ -1457,11 +1445,6 @@ export class App {
 
   /** From the phone pane: typed text to the open or selected pane. */
   async sendText(text: string, enter: boolean): Promise<string> {
-    const v = this.top
-    if (v.kind === 'session') {
-      await this.askSession(v.host, text)
-      return V.sessionName(text) ? '' : 'not a session name'
-    }
     const held = this.focus()
     if (!held) return 'open a pane on the glasses first'
     const pane = this.current(held)
@@ -1506,8 +1489,7 @@ export class App {
   /** The voice pages' words for a target. */
   private useOf(t: VoiceTarget): V.VoiceUse {
     if (t.kind === 'input') return { kind: 'input', name: paneName(t.pane) }
-    if (t.kind === 'mail') return { kind: 'mail', name: paneName(t.to) }
-    return { kind: 'session', host: t.host.name }
+    return { kind: 'mail', name: paneName(t.to) }
   }
 
   private async tickVoice(target: VoiceTarget) {
@@ -1573,7 +1555,7 @@ export class App {
     await this.redraw()
   }
 
-  /** What was heard goes where it was for: typed into the pane, asked as a mail, or as a session's name. */
+  /** What was heard goes where it was for: typed into the pane, or asked as a mail. */
   private async useVoice(target: VoiceTarget, enter: boolean) {
     const text = this.voice?.text
     if (!text) return
@@ -1583,10 +1565,6 @@ export class App {
     }
     this.voice = null
     this.stack.pop()
-    if (target.kind === 'session') {
-      await this.askSession(target.host, text)
-      return
-    }
     await this.push({ kind: 'ask', question: `mail this to ${paneName(target.to)}?`, act: () => this.mail(target.to, text) })
   }
 
@@ -1615,6 +1593,7 @@ export class App {
 
   private model(): V.Model {
     const s = getSettings()
+    this.markChanged()
     return {
       configured: isConfigured(),
       panes: this.sorted,
@@ -1719,8 +1698,6 @@ export class App {
         return V.wherePage(m, this.current(v.pane), v.rows)
       case 'start':
         return V.startPage(m, this.current(v.pane), v.rows)
-      case 'session':
-        return V.sessionPage(m, v.host.name, v.dflt, this.canSpeak && getSettings().voice)
     }
   }
 

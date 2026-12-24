@@ -5,15 +5,15 @@ import assert from 'node:assert/strict'
 import { agentOf, plainHost, type Host, type Mail, type Pane, type Talk } from '../../src/protocol.ts'
 import { BANNER_Y, LINE_H, MAX_BLOCKS, RULE_H } from '../../src/glasses.ts'
 import { choiceAnswer } from '../../src/answers.ts'
-import { DESK, INBOX_ROWS, LIST_ROWS, MENU, OFFER_BYTES, answersPage, askPage, canClose, canPark, closeQuestion, confirmPage, defaultSession, deskPane, endName, heardPage, hostLine, involves, listedHosts, mailBackTo, mailEntries, mailLayout, mailPage, messagesLayout, messagesPage, paneMenu, partnerOf, sessionName, sessionPage, splitDirection, underRows, inboxLabel, inboxLayout, inboxPage, inboxWindow, isWorking, listLayout, listPage, listWindow, listenPage, markOf, moreAnswersPage, neighbour, noticeRow, offerOf, offerPage, panePage, placeWord, rowLabel, selectedPanes, sorted, splitPage, stateWord, titleOf, turning, waiting, HERE, HOME, briefFor, dirMark, isDone, placeRoom, splitFields, splitQuestion, startLabel, startPage, startRows, stateOf, stillOffered, tailPath, whereLabel, wherePage, whereRows, type Model, type Where } from '../../src/views.ts'
+import { OWN_MS, changeTime, changedLately, paneBottom, pageSize, DESK, INBOX_ROWS, LIST_ROWS, MENU, OFFER_BYTES, answersPage, askPage, canClose, canPark, closeQuestion, confirmPage, deskPane, endName, heardPage, hostLine, involves, listedHosts, mailBackTo, mailEntries, mailLayout, mailPage, messagesLayout, messagesPage, paneMenu, partnerOf, splitDirection, underRows, inboxLabel, inboxLayout, inboxPage, inboxWindow, isWorking, listLayout, listPage, listWindow, listenPage, markOf, moreAnswersPage, neighbour, noticeRow, offerOf, offerPage, panePage, placeWord, rowLabel, selectedPanes, sorted, splitPage, stateWord, titleOf, turning, waiting, HERE, HOME, briefFor, dirMark, isDone, placeRoom, splitFields, splitQuestion, startLabel, startPage, startRows, stateOf, stillOffered, tailPath, whereLabel, wherePage, whereRows, type Model, type Where } from '../../src/views.ts'
 import { groupsOf } from '../../src/groups.ts'
 import { textWidth } from '../../src/text.ts'
 
 const NOW = 1_000_000
 
 function pane(path: string, extra: Partial<Pane> = {}): Pane {
-  const p = { address: 'alice-laptop/' + path, host: 'alice-laptop', path, writable: true, command: 'claude', title: '', alias: '', cwd: '', agent: '' as const, attention: '' as const, attentionAt: 0, attentionText: '', choices: [], activity: NOW - 30, moving: false, working: false, talk: [], mail: 0, later: false, laterAt: 0, doneAt: 0, id: '', session: 'w', window: 0, width: 80, height: 24, last: false, ...extra }
-  return { ...p, agent: extra.agent ?? agentOf(p.command, p.title), moving: extra.moving ?? (p.activity > 0 && NOW - p.activity <= 10) }
+  const p = { address: 'alice-laptop/' + path, host: 'alice-laptop', path, writable: true, command: 'claude', title: '', alias: '', cwd: '', agent: '' as const, attention: '' as const, attentionAt: 0, attentionText: '', choices: [], activity: NOW - 30, changed: false, working: false, talk: [], mail: 0, later: false, laterAt: 0, doneAt: 0, id: '', session: 'w', window: 0, width: 80, height: 24, last: false, ...extra }
+  return { ...p, agent: extra.agent ?? agentOf(p.command, p.title) }
 }
 
 function model(panes: Pane[], extra: Partial<Model> = {}): Model {
@@ -45,12 +45,13 @@ function model(panes: Pane[], extra: Partial<Model> = {}): Model {
   }
 }
 
-test('the state word says only what is known: a harness works while its screen moves, ten seconds', () => {
+test('the state word says only what is known: a harness works by its own word or by the rows read of it, never by the window\'s age', () => {
   assert.equal(stateWord(pane('a/0.0', { attention: 'permission' }), NOW), 'needs permission')
   assert.equal(stateWord(pane('a/0.0', { attention: 'done' }), NOW), 'done')
   assert.equal(stateWord(pane('a/0.0'), NOW), 'quiet 30s')
-  assert.equal(stateWord(pane('a/0.0', { activity: NOW - 9 }), NOW), 'working')
-  assert.equal(stateWord(pane('a/0.0', { activity: NOW - 10 }), NOW), 'working')
+  assert.equal(stateWord(pane('a/0.0', { activity: NOW - 9 }), NOW), '')
+  assert.equal(stateWord(pane('a/0.0', { activity: NOW - 10 }), NOW), '')
+  assert.equal(stateWord(pane('a/0.0', { activity: NOW - 9, changed: true }), NOW), 'working')
   assert.equal(stateWord(pane('a/0.0', { activity: NOW - 11 }), NOW), 'quiet 11s')
   assert.equal(stateWord(pane('a/0.0', { activity: NOW - 60 }), NOW), 'quiet 1m')
   assert.equal(stateWord(pane('a/0.0', { activity: NOW - 4 * 3600 }), NOW), 'quiet 4h')
@@ -65,14 +66,22 @@ test('the state word says only what is known: a harness works while its screen m
   assert.equal(stateWord(pane('a/0.0', { working: true, activity: NOW - 4 * 3600 }), NOW), 'working')
   assert.equal(stateWord(pane('a/0.0', { working: true, activity: 0 }), NOW), 'working')
   assert.equal(stateWord(pane('a/0.0', { working: true, attention: 'done' }), NOW), 'done')
-  // An idle notice while the screen still moves is working; once it is still, idle. A question is never masked.
-  assert.equal(stateWord(pane('a/0.0', { attention: 'idle', activity: NOW - 5 }), NOW), 'working')
+  // An idle notice while the rows read of the pane still change is working; once they are still, idle. A question is never masked.
+  assert.equal(stateWord(pane('a/0.0', { attention: 'idle', changed: true }), NOW), 'working')
   assert.equal(stateWord(pane('a/0.0', { attention: 'idle', activity: NOW - 15 }), NOW), 'idle')
-  assert.equal(stateWord(pane('a/0.0', { attention: 'question', activity: NOW - 5 }), NOW), 'asks a question')
-  assert.equal(isWorking(pane('a/0.0', { attention: 'idle', activity: NOW - 5 })), true)
-  assert.equal(isWorking(pane('a/0.0', { attention: 'idle', activity: NOW - 5, later: true })), false)
+  assert.equal(stateWord(pane('a/0.0', { attention: 'question', changed: true }), NOW), 'asks a question')
+  assert.equal(isWorking(pane('a/0.0', { attention: 'idle', changed: true })), true)
+  assert.equal(isWorking(pane('a/0.0', { attention: 'idle', changed: true, later: true })), false)
+  // The listing's activity is the whole window's: a neighbour's output makes no pane work, idle or not, and a harness is not called active for it.
+  assert.equal(stateWord(pane('a/0.0', { attention: 'idle', activity: NOW }), NOW), 'idle')
+  assert.equal(isWorking(pane('a/0.0', { attention: 'idle', activity: NOW })), false)
+  assert.equal(isWorking(pane('a/0.0', { activity: NOW })), false)
+  assert.equal(stateWord(pane('a/0.0', { activity: NOW - 3 }), NOW), '')
+  assert.equal(stateWord(pane('a/0.0', { activity: NOW - 11 }), NOW), 'quiet 11s')
+  assert.equal(stateWord(pane('a/0.0', { changed: true }), NOW), 'working')
+  assert.equal(isWorking(pane('a/0.0', { command: 'bash', changed: true })), false)
   // A time ahead of now is clamped by the parser; here it must not go negative either.
-  assert.equal(stateWord(pane('a/0.0', { activity: NOW + 500, moving: true }), NOW), 'working')
+  assert.equal(stateWord(pane('a/0.0', { activity: NOW + 500 }), NOW), '')
 })
 
 test('the marks: the attention\'s, the half circle turned by the second while working, the dotted ring otherwise', () => {
@@ -84,12 +93,14 @@ test('the marks: the attention\'s, the half circle turned by the second while wo
   assert.equal(markOf(pane('a/0.0', { activity: NOW - 400 }), NOW), '◌')
   assert.equal(markOf(pane('a/0.0', { working: true }), NOW), '◐')
   assert.equal(markOf(pane('a/0.0', { working: true }), NOW + 1), '◑')
-  assert.equal(markOf(pane('a/0.0', { activity: NOW - 3 }), NOW), '◐')
+  assert.equal(markOf(pane('a/0.0', { activity: NOW - 3 }), NOW), '◌')
+  assert.equal(markOf(pane('a/0.0', { changed: true }), NOW), '◐')
   assert.equal(markOf(pane('a/0.0', { command: 'bash', activity: NOW - 3 }), NOW), '◌')
   // The harness's word wins over the screen's age; the attention wins over working, but an idle while moving.
   assert.equal(markOf(pane('a/0.0', { working: true, activity: NOW - 90 }), NOW), '◐')
   assert.equal(markOf(pane('a/0.0', { working: true, attention: 'done' }), NOW), '√')
-  assert.equal(markOf(pane('a/0.0', { attention: 'idle', activity: NOW - 3 }), NOW), '◐')
+  assert.equal(markOf(pane('a/0.0', { attention: 'idle', activity: NOW - 3 }), NOW), '○')
+  assert.equal(markOf(pane('a/0.0', { attention: 'idle', changed: true }), NOW), '◐')
 })
 
 test('a working pane is plain: its row and title are a quiet pane\'s but for the mark and the word, and the inbox has no place for it', () => {
@@ -547,37 +558,28 @@ test('next and previous: the list\'s order round at the ends, parked panes skipp
   assert.equal(neighbour(panes, pane('w/9.0'), 1)?.path, 'w/3.0', 'a pane gone from the list: from the top')
 })
 
-test('close, split and sessions: the questions, the direction, the name folded, the default name', () => {
+test('close and split: the questions, the direction', () => {
   const p = pane('w/1.0', { alias: 'build', session: 'work' })
   assert.equal(closeQuestion(p), 'close build on alice-laptop?')
   assert.equal(closeQuestion({ ...p, last: true }), 'end session work on alice-laptop?')
   assert.equal(splitDirection({ width: 160, height: 40 }), 'h')
   assert.equal(splitDirection({ width: 80, height: 41 }), 'v')
   assert.equal(splitDirection({ width: 0, height: 0 }), 'h')
-  assert.equal(sessionName('My Scratch!!'), 'my-scratch')
-  assert.equal(sessionName('  rm -rf / ; x  '), 'rm-rf-x')
-  assert.equal(sessionName('\x1b[2J☃'), '2j')
-  assert.equal(sessionName('☃ !!'), '')
-  assert.equal(sessionName('a'.repeat(50)).length, 32)
-  assert.equal(defaultSession([pane('glasses-1/0.0', { session: 'glasses-1' }), pane('glasses-2/0.0', { session: 'glasses-2' })], 'alice-laptop'), 'glasses-3')
-  assert.equal(defaultSession([pane('glasses-1/0.0', { session: 'glasses-1', host: 'bob' })], 'alice-laptop'), 'glasses-1')
   const ask = askPage(model([p]), 'close build on alice-laptop?')
   assert.deepEqual([ask.kind, ask.items, ask.hint], ['list', ['Cancel', 'Confirm'], 'close build on alice-laptop? · ×× back'])
-  assert.deepEqual(sessionPage(model([p]), 'alice-laptop', 'glasses-1', true).items, ['» glasses-1', '» Say it'])
-  assert.deepEqual(sessionPage(model([p]), 'alice-laptop', 'glasses-1', false).items, ['» glasses-1'])
 })
 
-test('host lines: one per online host, its state and + session; offline hosts stay in the hint; a host the hosts call missed is drawn from its panes', () => {
+test('host lines: one per online host, its state and nothing to start; offline hosts stay in the hint; a host the hosts call missed is drawn from its panes', () => {
   const alice = { name: 'alice-laptop', online: true, later: false, sessions: true, close: false, mail: false, keys: 2 }
   const bob = { ...alice, name: 'bob-desktop', sessions: false }
   const carol = { ...alice, name: 'carol-pc', online: false }
   const panes = [pane('w/1.0', { title: 'one' })]
-  assert.equal(hostLine(alice, panes), '── alice-laptop · online · + session ──')
+  assert.equal(hostLine(alice, panes), '── alice-laptop · online ──')
   assert.equal(hostLine(bob, panes), '── bob-desktop · nothing exposed ──')
   assert.deepEqual(listedHosts({ hosts: [carol, bob, alice], panes }).map((h) => h.name), ['alice-laptop', 'bob-desktop'])
   assert.deepEqual(listedHosts({ hosts: [], panes }).map((h) => h.name), ['alice-laptop'])
   const l = listLayout(model(panes, { hosts: [carol, bob, alice] }), NOW)
-  assert.deepEqual(l.items, ['── alice-laptop · online · + session ──', '◌ Claude · one · quiet 30s', '── bob-desktop · nothing exposed ──'])
+  assert.deepEqual(l.items, ['── alice-laptop · online ──', '◌ Claude · one · quiet 30s', '── bob-desktop · nothing exposed ──'])
   assert.deepEqual(l.what.map((w) => w.kind), ['host', 'pane', 'host'])
   assert.ok(listPage(model(panes, { hosts: [carol, bob, alice] }), NOW).hint.includes('○ carol-pc offline'))
   // The messages row under the inbox row while the feed holds anything, with the count of what was not looked at.
@@ -775,7 +777,7 @@ test('a turn that ended: the check without the word on a named harness that neit
   assert.equal(rowLabel(pane('w/0.0', { doneAt: NOW - 120, attention: 'permission' }), NOW), '★ Claude · needs permission')
   assert.equal(rowLabel(pane('w/0.0', { doneAt: NOW - 120, attention: 'idle' }), NOW), '○ Claude · idle')
   // Working: the turning mark.
-  const works = pane('w/0.0', { doneAt: NOW - 120, activity: NOW - 2 })
+  const works = pane('w/0.0', { doneAt: NOW - 120, changed: true })
   assert.equal(isDone(works), false)
   assert.equal(stateWord(works, NOW), 'working')
   assert.equal(isDone(pane('w/0.0', { doneAt: NOW - 120, working: true })), false)
@@ -895,4 +897,75 @@ test('the split: the confirmation names the pick, and the body carries its field
   assert.equal(stillOffered({ ...full, start: false }, null, 'claude'), false)
   assert.equal(stillOffered(full, { kind: 'dir', path: '/a/../etc' }, ''), false)
   assert.equal(stillOffered(undefined, dir, ''), false)
+})
+
+test('when a pane\'s rows changed: a differing read after a recent one, never the first, the echo or a read just after the client\'s own input', () => {
+  const T = 1_000_000
+  const held = { raw: ['a', 'b'], changedAt: 0 }
+  const plain = { fresh: true, own: false, typedAt: 0 }
+  assert.equal(changeTime(held, ['a', 'c'], T, plain), T)
+  assert.equal(changeTime(held, ['a', 'b', 'c'], T, plain), T)
+  assert.equal(changeTime(held, ['a', 'b'], T, plain), 0, 'the same rows')
+  assert.equal(changeTime({ raw: ['a', 'b'], changedAt: 77 }, ['a', 'b'], T, plain), 77, 'the time held is kept')
+  assert.equal(changeTime({ raw: [] }, ['a'], T, { ...plain, fresh: false }), 0, 'the first read, or the first after a pause')
+  assert.equal(changeTime(held, ['a', 'c'], T, { ...plain, own: true }), 0, 'the echo of an input')
+  assert.equal(changeTime(held, ['a', 'c'], T, { ...plain, typedAt: T - OWN_MS + 1 }), 0, 'a read just after an input')
+  assert.equal(changeTime(held, ['a', 'c'], T, { ...plain, typedAt: T - OWN_MS }), T)
+  // Ten seconds, then the mark is the pane's own again.
+  assert.equal(changedLately({ changedAt: T }, T), true)
+  assert.equal(changedLately({ changedAt: T }, T + 9_999), true)
+  assert.equal(changedLately({ changedAt: T }, T + 10_000), false)
+  assert.equal(changedLately({ changedAt: 0 }, T), false)
+  assert.equal(changedLately({ changedAt: T + 5 }, T), false, 'a time ahead')
+  assert.equal(changedLately(undefined, T), false)
+})
+
+test('the pane page\'s last row: bare with the pane\'s newest line, a box for the proposed reply or a banner, never a legend', () => {
+  const p = pane('w/1.0', { alias: 'review' })
+  const st = { offset: 0, reveal: false, state: 'following' }
+  const rows = Array.from({ length: 40 }, (_, i) => 'line ' + i)
+  const bodyOf = (pg: ReturnType<typeof panePage>) => pg.blocks.find((b) => b.name === 'body')!.lines
+  // Nothing to push: nine lines of the pane, the ninth where the hint's box would be, without the box.
+  const quiet = { raw: rows, error: null }
+  const bare = panePage(model([p]), p, quiet, st, NOW)
+  assert.equal(bare.hintBare, true)
+  assert.equal(bare.hint, 'line 39')
+  assert.deepEqual(bodyOf(bare), rows.slice(31, 39))
+  assert.equal(pageSize(model([p]), p, quiet, false).size, 9)
+  assert.ok(!/▽|●|≡|××/.test(bare.hint), 'no legend')
+  // Paged back, the page above ends where this one began.
+  const up = panePage(model([p]), p, quiet, { ...st, offset: 1 }, NOW)
+  assert.equal(up.hint, 'line 30')
+  assert.deepEqual(bodyOf(up), rows.slice(22, 30))
+  // A proposed reply: the box, one line, and eight lines of the pane above it.
+  const asks = { raw: rows.concat(CLAUDE), error: null }
+  const boxed = panePage(model([p]), p, asks, st, NOW)
+  assert.equal(!!boxed.hintBare, false)
+  assert.equal(boxed.hint, '» "run the tests again"')
+  assert.equal(bodyOf(boxed).length, 8)
+  assert.equal(pageSize(model([p]), p, asks, false).size, 8)
+  // A long one is the same answer, cut on the row by the page; the confirmation shows it whole.
+  const long = 'W'.repeat(OFFER_BYTES)
+  assert.equal(paneBottom(model([p]), p, { raw: ['a', '────────', '❯ ' + long, '────────'], error: null }).hint, `» "${long}"`)
+  // A banner takes the row as on every page, over a proposal too.
+  for (const m of [model([p], { toast: '★ build: may I?' }), model([p], { listError: 'hub unreachable' }), model([p], { configured: false })]) {
+    const pg = panePage(m, p, asks, st, NOW)
+    assert.equal(!!pg.hintBare, false)
+    assert.ok(pg.hint && !pg.hint.startsWith('»'), pg.hint)
+    assert.equal(bodyOf(pg).length, 8)
+    assert.equal(pageSize(m, p, quiet, false).size, 8)
+  }
+  // No proposal for a reader, with the lens off, or from another program: bare.
+  assert.equal(paneBottom(model([p]), { ...p, writable: false }, asks).hintBare, true)
+  assert.equal(paneBottom(model([p], { lens: false }), p, asks).hintBare, true)
+  assert.equal(paneBottom(model([p]), pane('w/1.0', { command: 'bash' }), asks).hintBare, true)
+  // Under a notice the pane gives one line, bare or boxed; the body block keeps its eight.
+  const q = pane('w/1.0', { attention: 'permission', attentionText: 'may I run make?' })
+  const noticed = panePage(model([q]), q, quiet, st, NOW)
+  assert.equal(pageSize(model([q]), q, quiet, false).size, 8)
+  assert.equal(bodyOf(noticed).length, 8)
+  assert.equal(bodyOf(noticed)[0], '★ may I run make?')
+  assert.equal(noticed.hint, 'line 39')
+  // An empty pane: bare and blank.
+  assert.deepEqual([panePage(model([p]), p, undefined, st, NOW).hint, panePage(model([p]), p, undefined, st, NOW).hintBare], ['', true])
 })
