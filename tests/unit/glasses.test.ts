@@ -302,3 +302,31 @@ test('the refused page is logged by what it carried: boxes, bytes and menu, neve
   assert.ok(!line.includes('make'), 'no block of text in the log: ' + line)
   assert.ok(!line.includes('◌ build'), 'no block of text in the log: ' + line)
 })
+
+test('a bare hint: the container without its box, and going between bare and boxed is a rebuild; its text alone is an upgrade', async () => {
+  const boxes: { border: number; pad: number }[] = []
+  const bridge = fakeBridge()
+  const hintOf = (p: { textObject?: { containerName?: string; borderWidth?: number; paddingLength?: number }[] }) => {
+    const h = (p.textObject ?? []).find((t) => t.containerName === 'hint')!
+    boxes.push({ border: h.borderWidth ?? -1, pad: h.paddingLength ?? -1 })
+  }
+  const create = bridge.createStartUpPageContainer
+  const rebuild = bridge.rebuildPageContainer
+  bridge.createStartUpPageContainer = async (p: never) => (hintOf(p), create(p))
+  bridge.rebuildPageContainer = async (p: never) => (hintOf(p), rebuild(p))
+  const g = new Glasses(bridge as never, () => {}, null)
+  await g.show({ ...page(EIGHT, '$ newest line'), hintBare: true })
+  assert.deepEqual(boxes, [{ border: 0, pad: 0 }])
+  bridge.calls.length = 0
+  await g.show({ ...page(EIGHT, '$ a newer line'), hintBare: true })
+  assert.deepEqual(bridge.calls, [{ kind: 'upgrade', texts: ['$ a newer line'] }])
+  bridge.calls.length = 0
+  await g.show(page(EIGHT, '» "run the tests again"'))
+  assert.equal(bridge.calls[0].kind, 'rebuild')
+  assert.equal(bridge.calls[0].texts[0], '» "run the tests again"')
+  assert.equal(boxes[1].border, 1)
+  bridge.calls.length = 0
+  await g.show({ ...page(EIGHT, '$ newest line'), hintBare: true })
+  assert.equal(bridge.calls[0].kind, 'rebuild')
+  assert.equal(boxes[2].border, 0)
+})

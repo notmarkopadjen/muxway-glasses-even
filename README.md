@@ -39,7 +39,7 @@ same app.
   lays the pane it talks with beside it, closes it or splits one more
   beside it, asking where the new pane starts (here, another directory
   of the host, home) and whether it begins with a shell or an AI CLI
-  the host has; a tap on a host's line starts a session.
+  the host has. The glasses start no session.
 - **Messages and mail**: what panes said to panes, oldest first, from
   a row under the inbox; one pane's mail, and a mail back to whoever
   wrote, said aloud or typed on the phone, never typed into the pane.
@@ -61,8 +61,7 @@ same app.
 
 Every AI coding CLI muxway knows (Claude Code, Codex, Gemini,
 Antigravity, OpenCode, Copilot and the rest) is named in the list and
-reports its state through its hooks or the host's watcher, and works
-while its screen moves; a question it asks with fixed answers (`muxway
+reports its state through its hooks or the host's watcher; a question it asks with fixed answers (`muxway
 ask`) is answered from the glasses with a tap, and the **inbox** lists
 what waits across hosts, oldest first. The phone pane holds the hub,
 the token and a few settings, amber, green or paper like every client.

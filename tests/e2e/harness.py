@@ -737,6 +737,10 @@ class Sim:
         page = page or self.last()
         for b in page["blocks"]:
             if b.get("name") == name:
+                # A pane page with nothing to say under the pane draws its newest line where the hint's box
+                # would be, without the box: the body is the block's lines and that one.
+                if name == "body" and page.get("hintBare"):
+                    return b["lines"] + [page["hint"]]
                 return b["lines"]
         return None
 

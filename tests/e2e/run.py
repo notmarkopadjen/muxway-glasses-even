@@ -270,7 +270,9 @@ def s03(run, name):
     page = sim.head("test-pane", "the pane")
     wait_for("following", lambda: following(sim), 10)
     page = sim.last()
-    check("refresh" in page["hint"] and "answer" not in page["hint"], f"hint offers an answer: {page['hint']}")
+    # Nothing under a reader's pane but the pane: no legend, no box, nine lines.
+    check(page.get("hintBare") is True and not re.search(r"[▽●≡]|××|answer", page["hint"]), f"the last row: {page['hint']!r}")
+    check(len(sim.lines()) == 9, f"{len(sim.lines())} lines")
     sim.tap()
     time.sleep(1.5)
     check(sim.last()["kind"] == "dash", "a tap on a read-only pane opened a list")
@@ -311,6 +313,9 @@ def s05(run, name):
     check(not any("bell" in l for l in sim.lines()), "the box is on the pane")
     check(not any("fake footer" in l for l in sim.lines()), "the footer was shown unasked")
     check(not re.search(r"[\x00-\x08\x0a-\x1f\x7f]", json.dumps(page)), "control characters reached the screen")
+    # The box is the page's last row, as one clean line in the hint's box: the reply to push.
+    check(not page.get("hintBare") and page["hint"].startswith('» "box ') and "bell" in page["hint"], page["hint"])
+    check(len(page["hint"]) <= 200 and not re.search(r"[\x00-\x1f\x7f]", page["hint"]), page["hint"])
     sim.shot("hostile")
     sim.menu(0)
     sim.expect(lambda p: any("fake footer" in l for b in p["blocks"] for l in b["lines"]), "reveal all", 10)
@@ -1381,7 +1386,7 @@ def no_typing(proxy):
     check(not any(r["method"] == "POST" and r["bare"].endswith("/input") for r in proxy.requests), "something was typed into a pane")
 
 
-@test("S60", "A read-only token: no Later, Close or + pane in the menu, no mail back, no commands; the feed and the mailbox read; mail, close, split and a session refused directly and from the glasses", "e2e-security")
+@test("S60", "A read-only token: no Later, Close or + pane in the menu, no mail back, no commands; the feed and the mailbox read; mail, close, split and a session refused directly; the host's line starts nothing", "e2e-security")
 def s60(run, name):
     def before(core):
         core.new_window("review", alias="review")
@@ -1390,7 +1395,7 @@ def s60(run, name):
     core, proxy, sim, tok = setup(run, name, write=None, sessions=True, close=True, before=before)
     page = sim.expect(lambda p: listed(p) and len(rows(p)) == 3, "the list", 20)
     check(rows(page)[0] == "» messages", rows(page))
-    check(allrows(page)[1] == f"── {HOST} · online · + session ──", allrows(page))
+    check(allrows(page)[1] == f"── {HOST} · online ──", allrows(page))
     sim.pick(1)
     sim.expect(titled("test-pane · mail 1"), "the pane", 10)
     wait_for("read-only", lambda: sim.state().startswith("read-only"), 10)
@@ -1408,23 +1413,19 @@ def s60(run, name):
     sim.shot("mail-reader")
     sim.back()
     sim.back()
-    # The host's line offers a session to everyone; the hub refuses a reader.
+    # The host's line starts nothing, for anyone: a tap on it leaves the list as it is and asks the hub for nothing.
     page = home(sim)
     sim.move(1, every=True)
     sim.tap()
-    page = sim.head("a session on", "the name page", 10)
-    check(page["items"][0] == "» glasses-1", page["items"])
-    sim.choose(0)
-    sim.head("start session glasses-1 on", "the confirmation", 10)
-    sim.choose(1)
-    sim.head("read only", "the refusal", 10)
-    sim.shot("session-refused")
+    time.sleep(2)
+    check(listed(sim.last()) and sim.last()["kind"] == "dash", "a tap on the host's line opened something")
+    sim.shot("host-line")
     for path, body in ((f"/v1/panes/{HOST}/work/0.0/mail", '{"text":"hi"}'), (f"/v1/panes/{HOST}/work/0.0/close", "{}"),
                        (f"/v1/windows/{HOST}/work/0/panes", '{"direction":"h"}'), (f"/v1/hosts/{HOST}/sessions", '{"name":"x"}')):
         time.sleep(2.5)  # one creation or close per two seconds per principal, refused or not
         status, out = direct(proxy.url, tok, "POST", path, body)
         check(status == 403, f"{path} with a reader got {status} {out[:80]!r}")
-    check(not posts(proxy, "/mail") and not posts(proxy, "/close") and not posts(proxy, "/panes") and len(posts(proxy, "/sessions")) == 1, "the glasses wrote")
+    check(not posts(proxy, "/mail") and not posts(proxy, "/close") and not posts(proxy, "/panes") and not posts(proxy, "/sessions"), "the glasses wrote")
     no_typing(proxy)
     check(core.tmux_cmd("list-windows") .count("\n") == 1, "a window came or went")
 
@@ -1460,7 +1461,7 @@ def s61(run, name):
     check(not any("refused" in e["message"] or "uncaught" in e["message"] for e in sim.console()), "the firmware refused a page")
 
 
-@test("S62", "A proxy that calls a read-only pane writable and its host able: Close and + pane offered and refused in words, a session answered not found; a mail by voice offered and nothing sent without a transcriber", "e2e-security")
+@test("S62", "A proxy that calls a read-only pane writable and its host able: Close and + pane offered and refused in words, no session from the host's line; a mail by voice offered and nothing sent without a transcriber", "e2e-security")
 def s62(run, name):
     core, proxy, sim, tok = setup(run, name, write=None, mode="lie-able")
     open_pane(sim)
@@ -1484,16 +1485,11 @@ def s62(run, name):
     home(sim)
     sim.move(0, every=True)
     sim.tap()
-    page = sim.head("a session on", "the name page", 10)
-    check(page["items"] == ["» glasses-1"], page["items"])
-    sim.choose(0)
-    sim.head(f"start session glasses-1 on {HOST}?", "the confirmation", 10)
-    time.sleep(2.5)
-    sim.choose(1)
-    # The host starts no sessions, whatever the proxy said: the hub's 404, in words.
-    sim.head("not found", "the refusal", 10)
-    sim.shot("session-refused")
-    check([b for _, b in posts(proxy, "/sessions")] == [{"name": "glasses-1"}], posts(proxy, "/sessions"))
+    # The proxy says the host starts sessions; the glasses start none: the tap on its line asks for nothing.
+    time.sleep(2)
+    check(listed(sim.last()), "a tap on the host's line opened something")
+    sim.shot("host-line")
+    check(not posts(proxy, "/sessions"), posts(proxy, "/sessions"))
     check(len(posts(proxy, "/close")) == 1 and len(posts(proxy, "/panes")) == 1 and not posts(proxy, "/mail"), "the requests")
     # The host the proxy describes lists no cwd, home or start: nothing was asked before the confirmation, and no field went.
     check([b for _, b in posts(proxy, "/panes")] == [{"direction": "h"}], posts(proxy, "/panes"))
@@ -1553,7 +1549,8 @@ def s64(run, name):
     core, proxy, sim, tok = setup(run, name, mode="recent-hostile", says="codex", before=lambda c: c.new_window("build"))
     page = sim.expect(lambda p: listed(p) and len(rows(p)) == 2 and rows(p)[1].endswith("· working"), "the list", 30)
     check(rows(page)[1] in ("◐ Codex · build · working", "◑ Codex · build · working"), rows(page))
-    check(rows(page)[0] == "◌ Codex · test-pane · quiet" or rows(page)[0].startswith("◐ Codex · test-pane") or rows(page)[0].startswith("◑ Codex · test-pane"), rows(page))
+    # Its window's first ten seconds say nothing after a harness's name, and never working.
+    check(rows(page)[0] in ("◌ Codex · test-pane · quiet", "◌ Codex · test-pane"), rows(page))
     wait_for("test-pane quiet", lambda: rows(sim.last())[0] == "◌ Codex · test-pane · quiet", 30)
     check(not any(p.get("hintBorder") for p in sim.trace()), "a toast from the recent events")
     check(not re.search(r"[\x00-\x08\x0a-\x1f\x7f]", json.dumps(sim.last())), "control characters reached the page")
@@ -1687,56 +1684,35 @@ def f62(run, name):
     home(sim)
 
 
-@test("F63", "Three hosts: a line per online host with its state and + session, the offline one in the hint; the program before what it says; a session from the host's line opens its pane, a second one named by voice, folded to the grammar", "UI")
+@test("F63", "Three hosts: a line per online host with its state and nothing to start, the offline one in the hint; the program before what it says; a tap on a host's line opens nothing and asks for nothing", "UI")
 def f63(run, name):
     def before(core):
         core.other_host("bob-desktop")
         core.other_host("carol-pc", False)
         core.new_window("notes", title="notes.md")
         core.keys("python3 -q", "Enter", target="work:notes.0")
-    core, proxy, sim, tok = setup(run, name, sessions=True, before=before, read="*/*", write="*/*", stt=True, stt_text="My Scratch!!")
+    core, proxy, sim, tok = setup(run, name, sessions=True, before=before, read="*/*", write="*/*")
     page = sim.expect(lambda p: listed(p) and len(allrows(p)) == 4 and "python3" in allrows(p)[2], "the list", 30)
-    check(allrows(page)[0] == f"── {HOST} · online · + session ──", allrows(page))
+    check(allrows(page)[0] == f"── {HOST} · online ──", allrows(page))
     check(allrows(page)[1] == "◌ bash · test-pane · quiet" or allrows(page)[1].startswith("◌ bash · test-pane · "), allrows(page))
     check(re.fullmatch(r"◌ python3 · notes\.md · (active|quiet \d+[smh])", allrows(page)[2]), allrows(page))
     check(allrows(page)[3] == "── bob-desktop · nothing exposed ──", allrows(page))
     check("○ carol-pc offline · " in page["hint"] and "bob-desktop" not in page["hint"], page["hint"])
+    check(not any("session" in r for r in allrows(page)), allrows(page))
     sim.shot("hosts")
-    # A hold on a host's line selects nothing; a tap starts a session.
+    # The host starts sessions (its flag says so), and the glasses still start none: a tap on its line, and on the
+    # other host's, leaves the list where it is.
+    check(host_entry(core, tok).get("sessions") is True, host_entry(core, tok))
     sim.tap()
-    page = sim.head(f"a session on {HOST}", "the name page", 10)
-    check(page["items"][0] == "» glasses-1" and "type it on the phone" in page["hint"], (page["items"], page["hint"]))
-    sim.shot("session-name")
-    sim.choose(0)
-    page = sim.head(f"start session glasses-1 on {HOST}?", "the confirmation", 10)
-    check(page["items"] == ["Cancel", "Confirm"], page["items"])
-    sim.choose(1)
-    sim.expect(lambda p: any(b.get("name") == "state" and b["lines"][0] == "glasses-1/0.0" for b in p["blocks"]), "the session's pane open", 20)
-    sim.shot("session-open")
-    check([b for _, b in posts(proxy, "/sessions")] == [{"name": "glasses-1"}], posts(proxy, "/sessions"))
-    check("glasses-1" in core.tmux_cmd("list-sessions"), core.tmux_cmd("list-sessions"))
-    sim.back()
-    page = sim.expect(lambda p: listed(p) and len(allrows(p)) == 5, "the new pane in the list", 20)
-    check(any(r.startswith("◌ bash") and "glasses-1" not in r for r in allrows(page)), allrows(page))
-    # A second session takes the next name, or one said aloud, folded to the grammar.
-    sim.move(0, every=True)
+    time.sleep(2)
+    check(listed(sim.last()) and allrows(sim.last()) == allrows(page), "a tap on the host's line changed the page")
+    sim.move(3, every=True)
     sim.tap()
-    page = sim.head(f"a session on {HOST}", "the name page again", 10)
-    check(page["items"] == ["» glasses-2", "» Say it"], page["items"])
-    sim.choose(1)
-    sim.head("listening", "listening for the name", 10)
-    time.sleep(1.5)
-    sim.tap()
-    sim.head("heard this", "the name heard", 15)
-    sim.tap()
-    sim.head(f"start session my-scratch on {HOST}?", "the folded name", 10)
-    sim.shot("session-folded")
-    time.sleep(2.5)
-    sim.choose(1)
-    sim.expect(lambda p: any(b.get("name") == "state" and b["lines"][0] == "my-scratch/0.0" for b in p["blocks"]), "the second session's pane", 20)
-    check([b for _, b in posts(proxy, "/sessions")] == [{"name": "glasses-1"}, {"name": "my-scratch"}], posts(proxy, "/sessions"))
-    sim.back()
-    home(sim)
+    time.sleep(2)
+    check(listed(sim.last()), "a tap on the second host's line opened something")
+    sim.shot("host-tapped")
+    check(not posts(proxy, "/sessions"), posts(proxy, "/sessions"))
+    check("glasses-1" not in core.tmux_cmd("list-sessions"), core.tmux_cmd("list-sessions"))
     no_typing(proxy)
 
 
@@ -1780,16 +1756,14 @@ def f64(run, name):
     page = sim.expect(lambda p: listed(p) and "closed" in p["hint"], "back on the list with the words", 15)
     sim.expect(lambda p: listed(p) and len(rows(p)) == 3, "the pane gone", 20)
     check(core.tmux_cmd("list-panes", "-t", "work:tests").count("\n") == 0, core.tmux_cmd("list-panes", "-t", "work:tests"))
-    # A session's last pane: end session.
-    sim.move(0, every=True)
-    sim.tap()
-    sim.head(f"a session on {HOST}", "the name page", 10)
-    sim.choose(0)
-    sim.head("start session glasses-1", "the confirmation", 10)
-    time.sleep(2.5)  # one creation or close per two seconds
-    sim.choose(1)
+    # A session's last pane: end session. The session is the host's own: the glasses start none.
+    core.tmux_cmd("new-session", "-d", "-s", "glasses-1", "env -i PATH=/usr/bin:/bin TERM=xterm LANG=C.UTF-8 PS1='$ ' bash --norc --noprofile")
+    core.tmux_cmd("select-pane", "-t", "glasses-1:0.0", "-T", "scratch")
+    core.expose("glasses-1:0.0")
+    page = sim.expect(lambda p: listed(p) and any("scratch" in r for r in rows(p)), "the session's pane in the list", 20)
+    sim.pick(next(i for i, r in enumerate(rows(page)) if "scratch" in r))
     sim.expect(lambda p: any(b.get("name") == "state" and b["lines"][0] == "glasses-1/0.0" for b in p["blocks"]), "the session's pane", 20)
-    time.sleep(2.5)
+    time.sleep(2.5)  # one creation or close per two seconds
     pick_menu(sim, "Close pane")
     sim.head(f"end session glasses-1 on {HOST}?", "the end session confirmation", 10)
     sim.shot("end-session")
@@ -1799,7 +1773,7 @@ def f64(run, name):
     no_typing(proxy)
 
 
-@test("F65", "The pane page leads with a permission's text, seven lines under it, paging by seven; the place in the state while following; read-only with the place for a reader", "UI")
+@test("F65", "The pane page leads with a permission's text, eight lines under it with the last row, paging by eight; the place in the state while following; read-only with the place for a reader", "UI")
 def f65(run, name):
     def before(core):
         core.keys("for i in $(seq 1 30); do echo line $i; done", "Enter")
@@ -1810,21 +1784,21 @@ def f65(run, name):
     sim.expect(titled("★ bash · test-pane"), "the pane", 10)
     page = sim.expect(lambda p: (sim.block("body", p) or [""])[0] == "★ Claude needs your permission to use Bash" and len([l for l in sim.block("body", p) if l]) >= 8, "the notice line", 10)
     body = sim.block("body", page)
-    check(len(body) == 8 and body[-1].strip() == "$", body)
+    check(len(body) == 9 and body[-1].strip() == "$" and page.get("hintBare"), body)
     check(sim.state() == "needs permission", sim.state())
     sim.shot("pane-notice")
     sim.scroll("up")
-    # Seven lines a page: one page up ends at line 24, and the notice stays first; the state keeps the attention's word.
-    page = sim.expect(lambda p: (sim.block("body", p) or [""])[-1] == "line 24", "paged by seven", 10)
+    # Eight lines a page: one page up ends at line 23, and the notice stays first; the state keeps the attention's word.
+    page = sim.expect(lambda p: (sim.block("body", p) or [""])[-1] == "line 23", "paged by eight", 10)
     body = sim.block("body", page)
-    check(body[0] == "★ Claude needs your permission to use Bash" and body[1] == "line 18", body)
+    check(body[0] == "★ Claude needs your permission to use Bash" and body[1] == "line 16", body)
     check(sim.state() == "needs permission", sim.state())
     sim.shot("pane-notice-paged")
     core.notify("working", "")
     page = sim.expect(lambda p: not (sim.block("body", p) or [""])[0].startswith("★ "), "the notice gone", 10)
     sim.menu(1)  # Bottom
     wait_for("the place", lambda: sim.state() == "work/0.0", 10)
-    check(len([l for l in sim.block("body") if l]) == 8, sim.block("body"))
+    check(len([l for l in sim.block("body") if l]) == 9, sim.block("body"))
     sim.shot("pane-place")
     sim.close()
     run.cleanups.remove(sim.close)
@@ -1912,26 +1886,38 @@ def f67(run, name):
     ask.kill()
 
 
-@test("F68", "The lens timing: a Codex pane works while its screen moves and is quiet ten seconds after; an idle while it moves draws no banner and shows working; working at once after a restart from the recent events", "UI")
+@test("F68", "The lens timing: output in the window turns no mark on the list, where a harness works by its own word; the open pane works while its rows change, an idle notice and all, and is idle ten seconds after; working at once after a restart from the recent events", "UI")
 def f68(run, name):
     core, proxy, sim, tok = setup(run, name, says="codex")
     page = sim.expect(lambda p: listed(p) and rows(p)[0] == "◌ Codex · test-pane · quiet", "quiet", 40)
-    # The fresh pane's own screen read as working for its first ten seconds; only a page drawn from here on says the loop moves it.
+    pane_row = lambda p: next((r for r in rows(p) if "test-pane" in r), "")
+    turns = lambda r: r[:1] in ("◐", "◑")
+    # The window's output is every listing's activity from here on. It says nothing of this pane (tmux keeps the
+    # time per window): for twelve seconds and their listing the row turns no mark and says no working.
     sim.mark = len(sim.trace())
     core.keys("while true; do echo tick; read -t 2 x; done", "Enter")
-    page = sim.expect(lambda p: listed(p) and rows(p)[0] in ("◐ Codex · test-pane · working", "◑ Codex · test-pane · working"), "working from the screen", 25)
-    sim.shot("lens-working")
+    time.sleep(12)
+    drawn = [pane_row(p) for p in sim.trace()[sim.mark:] if listed(p)]
+    check(drawn and not any(turns(r) or "working" in r for r in drawn), drawn[-3:])
+    sim.shot("list-truth")
+    # An idle notice on it is an idle row, with its banner, while the window still prints.
     seen = len(sim.trace())
     core.notify("idle", "at the prompt")
-    time.sleep(4)
-    check(not any(p.get("hintBorder") for p in sim.trace()[seen:]), "a banner for an idle while the screen moves")
-    # The idle puts the inbox row first; the pane's row is the one that names it.
-    pane_row = lambda p: next((r for r in rows(p) if "test-pane" in r), "")
-    check(pane_row(sim.last()) in ("◐ Codex · test-pane · working", "◑ Codex · test-pane · working"), rows(sim.last()))
-    sim.shot("lens-idle-moving")
+    sim.expect(lambda p: listed(p) and pane_row(p) == "○ Codex · test-pane · idle", "idle on the list", 10)
+    time.sleep(6)
+    check(not any(turns(pane_row(p)) for p in sim.trace()[seen:] if listed(p)), "the idle row turned")
+    check(any(p.get("hintBorder") for p in sim.trace()[seen:]), "no banner for the idle")
+    sim.shot("list-idle")
+    # Open, its rows change in front of the wearer: working, idle notice and all.
+    sim.pick(next(i for i, r in enumerate(rows(sim.last())) if "test-pane" in r))
+    title = lambda p: next((b["lines"][0] for b in p["blocks"] if b.get("name") == "title"), "")
+    sim.expect(lambda p: title(p) in ("◐ Codex · test-pane", "◑ Codex · test-pane"), "working from the rows read", 20)
+    sim.shot("open-working")
     core.keys("C-c")
-    page = sim.expect(lambda p: listed(p) and pane_row(p) == "○ Codex · test-pane · idle", "idle once the screen is still", 40)
-    sim.shot("lens-idle-still")
+    sim.expect(lambda p: title(p) == "○ Codex · test-pane", "idle once the rows are still", 30)
+    sim.shot("open-idle")
+    sim.back()
+    page = sim.expect(lambda p: listed(p) and pane_row(p) == "○ Codex · test-pane · idle", "idle on the list again", 15)
     # A restart: the recent events say working, so the pane is working before its next event.
     core.notify("working", "")
     sim.expect(lambda p: listed(p) and pane_row(p).endswith("· working"), "working from the event", 10)
@@ -2549,6 +2535,48 @@ def main():
     finally:
         run.close()
     sys.exit(1 if report(run, results) else 0)
+
+
+
+# --- the pane page's last row (2026-12-24): the pane's newest line, or the proposed reply in the box -------------
+
+@test("F76", "The pane's last row: nine lines and no box with nothing to push; Claude's proposed reply in the box over eight lines, first among the answers; gone with the reply; a banner takes the row and gives it back; never a legend", "UI")
+def f76(run, name):
+    core, proxy, sim, tok = setup(run, name, says_claude=True)
+    core.keys("clear; seq 1 30", "Enter")
+    home(sim)
+    sim.pick(0)
+    page = sim.expect(lambda p: p.get("hintBare") and any(l == "30" for l in (sim.block("body", p) or [])), "the pane, bare", 15)
+    body = sim.block("body", page)
+    check(len(body) == 9 and len(next(b["lines"] for b in page["blocks"] if b.get("name") == "body")) == 8, body)
+    check(page["hint"] == body[-1] and not re.search(r"[▽●≡]|××", page["hint"]), page["hint"])
+    sim.shot("pane-bare")
+    # Claude proposes a reply: the box, with it, and eight lines above.
+    proxy.mode = "claude"
+    page = sim.expect(lambda p: p["hint"] == '» "fix the typo in README"', "the proposed reply", 15)
+    check(not page.get("hintBare") and not page.get("hintBorder") and len(sim.block("body", page)) == 8, page["hint"])
+    check(not any("fix the typo" in l for l in sim.block("body", page)), "the reply is on the pane too")
+    sim.shot("pane-proposal")
+    sim.tap()
+    page = sim.head("answer test-pane", "the answers")
+    check(page["items"][0] == '» "fix the typo in README"', page["items"][:2])
+    sim.back()
+    # The box empties: the row is the pane's again.
+    proxy.mode = "claude-empty"
+    page = sim.expect(lambda p: p["kind"] == "dash" and p.get("hintBare") and titled("test-pane")(p), "bare again", 15)
+    check(len(sim.block("body", page)) == 9, sim.block("body", page))
+    sim.shot("pane-sent")
+    # A banner takes the row, boxed, and gives it back.
+    core.notify("permission", "may I run make?")
+    page = sim.expect(lambda p: p.get("hintBorder") and "may I run make?" in p["hint"], "the banner", 10)
+    check(not page.get("hintBare") and len(sim.block("body", page)) == 8 and sim.block("body", page)[0] == "★ may I run make?", sim.block("body", page))
+    sim.shot("pane-toast")
+    core.notify("working", "")
+    page = sim.expect(lambda p: p.get("hintBare") and titled("test-pane")(p) and not p.get("hintBorder"), "the row given back", 20)
+    check(len(sim.block("body", page)) == 9, sim.block("body", page))
+    sim.shot("pane-after")
+    check(not any("refused" in e["message"] or "uncaught" in e["message"] for e in sim.console()), "the simulator refused a page")
+    no_typing(proxy)
 
 
 if __name__ == "__main__":

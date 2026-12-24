@@ -7,7 +7,7 @@ import { sparkline } from './charts.ts'
 import { groupsOf, pullTogether, type Groups } from './groups.ts'
 import { BANNER_Y, LINE_H, LIST_ROW_BYTES, LIST_ROW_PX, MAX_BLOCKS, RULE_H, TOP, type Block, type MenuSpec, type Page } from './glasses.ts'
 import { runsClaude, shapeClaude } from './lens.ts'
-import { dirLetter, folder, paneKey, paneName, plainHost, program, programSays, splitDir, starterName, type Attention, type Desk, type Host, type Mail, type Pane, type Starter, type Talk, type TalkEnd } from './protocol.ts'
+import { dirLetter, folder, paneKey, paneName, plainHost, program, programSays, splitDir, starterName, WORKING_SECONDS, type Attention, type Desk, type Host, type Mail, type Pane, type Starter, type Talk, type TalkEnd } from './protocol.ts'
 import { tiles, type Chart } from './raster.ts'
 import { CANVAS_W, LINE_PX, byteLength, fitWidth, textWidth, typed, wrapRows } from './text.ts'
 
@@ -64,6 +64,28 @@ export interface Model {
 export interface Reader {
   raw: string[]
   error: string | null
+  /** When the rows last changed by the pane's own doing, ms; 0 or absent for never. */
+  changedAt?: number
+}
+
+/** A read this long after an input of the client's own shows that input, not the pane's work. */
+export const OWN_MS = 2_000
+
+/**
+ * When a pane's rows last changed, after a read that brought `rows`: now when they differ from the rows held,
+ * else as before. Not a change: a read with no recent one before it to compare with (the first, or the first
+ * after a pause), the echo of the client's own input, and a read within two seconds of such an input.
+ */
+export function changeTime(prev: Pick<Reader, 'raw' | 'changedAt'>, rows: string[], now: number, o: { fresh: boolean; own: boolean; typedAt: number }): number {
+  const was = prev.changedAt ?? 0
+  if (!o.fresh || o.own || now - o.typedAt < OWN_MS) return was
+  return rows.length === prev.raw.length && rows.every((r, i) => r === prev.raw[i]) ? was : now
+}
+
+/** Whether the rows the client reads of a pane changed in the last ten seconds. */
+export function changedLately(r: Pick<Reader, 'changedAt'> | undefined, now: number): boolean {
+  const at = r?.changedAt ?? 0
+  return at > 0 && now - at >= 0 && now - at < WORKING_SECONDS * 1000
 }
 
 // --- geometry ------------------------------------------------------------------------------
@@ -231,14 +253,15 @@ function ago(seconds: number, now: number): string {
 // --- the list: the main screen ---------------------------------------------------------
 
 /**
- * A harness is working from its last working event until its next event, or while its screen moves
- * (the listing's activity within ten seconds of the listing, so the word holds until the next one);
- * an idle notice while it still moves is working too, not waiting.
+ * A harness is working from its last working event until its next event, or while the rows this client reads
+ * of it change (an open pane, a column; never the listing's activity, which is the whole window's: one busy
+ * pane would turn the mark of every pane beside it). An idle notice while the rows still change is working
+ * too, not waiting.
  */
 export function isWorking(p: Pane): boolean {
   if (p.later || !p.agent) return false
-  if (p.attention) return p.attention === 'idle' && p.moving
-  return p.working || p.moving
+  if (p.attention) return p.attention === 'idle' && p.changed
+  return p.working || p.changed
 }
 
 /** What a row says about the pane's state: later with what waits underneath, else working, else the attention in words, else what its output says. */
@@ -247,7 +270,8 @@ export function stateWord(p: Pane, now: number): string {
   if (isWorking(p)) return 'working'
   if (p.attention) return WORDS[p.attention]
   if (!p.activity) return ''
-  if (p.moving) return 'active'
+  // The age is the window's. A harness says what it does itself, so its row never reads active from a neighbour's output.
+  if (now - p.activity <= WORKING_SECONDS) return p.agent ? '' : 'active'
   return `quiet ${ago(p.activity, now)}`
 }
 
@@ -312,10 +336,10 @@ export function deskPane(desk: Desk | null, panes: Pane[]): { pane: Pane | null 
   return { pane: at(desk.focused) ?? desk.panes.map(at).find((p) => p) ?? null }
 }
 
-/** A host's line: its name and state, and + session where its agent starts them. */
+/** A host's line: its name and state. Nothing is started from it: the list is too small a place for new sessions. */
 export function hostLine(h: Host, panes: Pane[]): string {
   const state = panes.some((p) => p.host === h.name) ? 'online' : 'nothing exposed'
-  return `── ${h.name} · ${state}${h.sessions ? ' · + session' : ''} ──`
+  return `── ${h.name} · ${state} ──`
 }
 
 /** The hosts whose lines the list draws: the online ones, by name, and any host the listing names that the hosts call did not. */
@@ -637,23 +661,6 @@ export function splitDirection(p: Pick<Pane, 'width' | 'height'>): 'h' | 'v' {
   return p.width >= 2 * p.height ? 'h' : 'v'
 }
 
-/** A session's name as the hub takes it, from what was said or typed: lowercase, spaces made dashes, the rest of the grammar kept, 32 at most. */
-export function sessionName(raw: string): string {
-  return raw
-    .toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^a-z0-9_-]/g, '')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 32)
-}
-
-/** The first of glasses-1, glasses-2, … that is no session of the host in the listing. */
-export function defaultSession(panes: Pane[], host: string): string {
-  const taken = new Set(panes.filter((p) => p.host === host).map((p) => p.session))
-  for (let n = 1; ; n++) if (!taken.has(`glasses-${n}`)) return `glasses-${n}`
-}
-
 export interface PaneState {
   offset: number
   reveal: boolean
@@ -685,7 +692,8 @@ export function panePage(m: Model, p: Pane, r: Reader | undefined, st: PaneState
   const blocks: Block[] = []
   blocks.push({ name: 'title', x: 0, y: TOP, w: TITLE_W, h: TITLE_H, lines: [title], level: 4 })
   blocks.push({ name: 'state', x: TITLE_W + 8, y: TOP, w: STATE_W, h: TITLE_H, lines: [st.state], level: 2 })
-  const { size } = pageSize(p, r, m.lens, st.reveal)
+  const bottom = paneBottom(m, p, r)
+  const { size } = pageSize(m, p, r, st.reveal)
   const body = r && r.raw.length ? shaped(p, r.raw, BODY_W - 4, m.lens, st.reveal) : []
   const end = body.length - st.offset * size
   const lines = body.slice(Math.max(0, end - size), Math.max(0, end))
@@ -693,12 +701,14 @@ export function panePage(m: Model, p: Pane, r: Reader | undefined, st: PaneState
   // The notice's text leads the body, in the same block: its coming and going is an upgrade.
   const notice = noticeLine(p)
   if (notice) lines.unshift(notice)
+  // Nothing to say under the pane: its newest line stands where the hint's box would.
+  const last = bottom.hintBare ? { ...bottom, hint: lines.pop() ?? '' } : bottom
   blocks.push(rule('rule1', TOP + TITLE_H))
   blocks.push({ name: 'body', x: 0, y: BODY_Y, w: BODY_W, h: BODY_LINES * LINE_H, lines, level: 3 }, catcher())
   const menu = paneMenu(m, p, st.reveal)
   return {
     kind: 'dash',
-    ...hint(m, `▽ page · ● ${p.writable ? 'answer' : 'refresh'} · ≡ menu · ×× back`),
+    ...last,
     blocks,
     charts: [],
     items: [],
@@ -706,10 +716,23 @@ export function panePage(m: Model, p: Pane, r: Reader | undefined, st: PaneState
   }
 }
 
-/** How many lines of the pane a page shows, for paging: one less under a notice. */
-export function pageSize(p: Pane, r: Reader | undefined, lens: boolean, reveal: boolean): { size: number; total: number } {
-  const body = r && r.raw.length ? shaped(p, r.raw, BODY_W - 4, lens, reveal) : []
-  return { size: BODY_LINES - (noticeLine(p) ? 1 : 0), total: body.length }
+/**
+ * What the pane page's last row holds. A banner (a toast, an error, not configured) as on every page; else
+ * Claude's proposed reply in the box, one line, so a box under a pane means there is a reply to push; else
+ * nothing of its own: the row is bare and the page puts the pane's newest line there. No legend of gestures.
+ */
+export function paneBottom(m: Model, p: Pane, r: Reader | undefined): Pick<Page, 'hint' | 'hintLevel' | 'hintBorder' | 'hintBare'> {
+  const banner = hint(m, '')
+  if (banner.hint) return banner
+  const offer = offerOf(p, r?.raw ?? [], m.lens)
+  if (offer) return { hint: '» ' + offer.label, hintLevel: 3 }
+  return { hint: '', hintLevel: 3, hintBare: true }
+}
+
+/** How many lines of the pane a page shows, for paging: one more while the last row is bare, one less under a notice. */
+export function pageSize(m: Model, p: Pane, r: Reader | undefined, reveal: boolean): { size: number; total: number } {
+  const body = r && r.raw.length ? shaped(p, r.raw, BODY_W - 4, m.lens, reveal) : []
+  return { size: BODY_LINES + (paneBottom(m, p, r).hintBare ? 1 : 0) - (noticeLine(p) ? 1 : 0), total: body.length }
 }
 
 // --- answers ------------------------------------------------------------------------------
@@ -732,15 +755,9 @@ export function confirmPage(m: Model, p: Pane, a: Answer): Page {
   return askPage(m, `${a.choice !== undefined ? 'answer' : 'send'} ${a.short} to ${paneName(p)}?`)
 }
 
-/** The Cancel / Confirm page for anything that is not an answer: a close, a new pane, a session, a mail. */
+/** The Cancel / Confirm page for anything that is not an answer: a close, a new pane, a mail. */
 export function askPage(m: Model, question: string): Page {
   return { kind: 'list', ...hint(m, `${question} · ×× back`), blocks: [], charts: [], items: ['Cancel', 'Confirm'], menu: [] }
-}
-
-/** The name for a new session: the default, and Say it when the hub transcribes; the phone's send names it too. */
-export function sessionPage(m: Model, host: string, dflt: string, voice: boolean): Page {
-  const items = ['» ' + dflt].concat(voice ? [SAY_IT] : [])
-  return { kind: 'list', ...hint(m, `a session on ${host} · ● pick the name, or type it on the phone · ×× back`), blocks: [], charts: [], items, menu: [] }
 }
 
 // --- the inbox ----------------------------------------------------------------------------
@@ -970,15 +987,15 @@ export interface VoiceView {
 const GRAPH_H = 60
 const GRAPH_W = 560
 
-/** What a spoken text is for: typed into a pane, mailed to one, or a session's name. */
-export type VoiceUse = { kind: 'input'; name: string } | { kind: 'mail'; name: string } | { kind: 'session'; host: string }
+/** What a spoken text is for: typed into a pane, or mailed to one. */
+export type VoiceUse = { kind: 'input'; name: string } | { kind: 'mail'; name: string }
 
 export function voiceUseOf(u: VoiceUse): string {
   return voiceFor(u)
 }
 
 function voiceFor(u: VoiceUse): string {
-  return u.kind === 'input' ? u.name : u.kind === 'mail' ? `mail to ${u.name}` : `a session on ${u.host}`
+  return u.kind === 'input' ? u.name : `mail to ${u.name}`
 }
 
 export function listenPage(m: Model, u: VoiceUse, v: VoiceView): Page {
@@ -1008,6 +1025,6 @@ export function heardPage(m: Model, u: VoiceUse, v: VoiceView): Page {
   blocks.push(textBox(v.text))
   const menu: MenuSpec[] = u.kind === 'input' ? [{ id: MENU.typeOnly, label: 'Type without Enter' }] : []
   menu.push({ id: MENU.sayAgain, label: 'Say it again' })
-  const act = u.kind === 'input' ? '● send + Enter' : u.kind === 'mail' ? '● mail' : '● name it'
+  const act = u.kind === 'input' ? '● send + Enter' : '● mail'
   return { kind: 'dash', ...hint(m, `${act} · ≡ menu · ×× cancel`), blocks, charts: [], items: [], menu }
 }
