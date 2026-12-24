@@ -21,7 +21,7 @@ scripts/pack.sh https://<your hub> <your package id> muxway.ehpk
 |---|---|---|
 | `package_id` | yours, via `pack.sh` | reverse-domain, lowercase, three segments |
 | `name` | `muxway` | 6 of 20 characters, no "Even" |
-| `version` | `0.9.11` | greater than every build in the portal; see [releases](releases.md) | three-part semver |
+| `version` | `0.9.12` | greater than every build in the portal; see [releases](releases.md) | three-part semver |
 | `edition` | `202601` | exact |
 | `min_sdk_version` | `0.0.16` | the SDK the page is built against |
 | `min_app_version` | `2.2.10` | stamped by `evenhub pack` |
@@ -59,10 +59,10 @@ Scroll moves, tap opens, hold starts a selection (on a pane, the menu), double t
 No account, no analytics, no server of ours: you point the app at your own muxway hub, and spoken replies go to the transcriber you configured on it. Source: github.com/notmarkopadjen/muxway-glasses-even
 ```
 
-**Changelog** (0.9.11)
+**Changelog** (0.9.12)
 
 ```
-Every row of the pane list says its directory: it starts with the directory's letter, a to l, where the web client draws a colour, and carries the folder after the name. The list is not grouped by directory: the panes stay in their own order. A coding agent whose turn ended keeps its check after you have looked at the notice, without the word done, so you still see which ones are finished. + pane now asks where the new pane starts (here, another directory of that host, or home) and, where the host has AI CLIs installed, whether it begins with a shell or one of them. And a text you send to an AI CLI from the glasses asks for a brief answer, two or three sentences where that is enough; the setting is on the phone screen, on by default.
+The working mark tells the truth: a coding agent turns it only when it says it is working, or while the pane you have open changes in front of you. Before, one busy pane made every pane in the same tmux window look busy. The pane page no longer spends its last row on a list of gestures: it shows one more line of the pane, or, in a box, the reply Claude Code proposes, so a box under a pane means there is a reply to push. Tap still opens the answers, with that reply first. The glasses no longer start sessions from a host's line; + pane in the pane's menu stays.
 ```
 
 **Category**: Productivity (developer tools if offered)

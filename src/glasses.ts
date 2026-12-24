@@ -51,6 +51,8 @@ export const BORDER_PAD = 6
 export const BANNER_PAD = 3
 /** The hint's box top, the banner's too: no block of any page reaches under it, or the glasses refuse the page. */
 export const BANNER_Y = HINT_Y - 2 * BANNER_PAD
+/** A bare hint starts this far above the banner's top: where a ninth line of a pane page's body would. */
+export const BARE_UP = 2
 /** A rule: a bordered container this high draws as a line on the glasses (seen on the device, 2026-11-03). */
 export const RULE_H = 2
 
@@ -258,7 +260,11 @@ export class Glasses {
     // the same box, brighter, so a toast is an upgrade and not a rebuild.
     const blocks = p.blocks.slice(0, MAX_BLOCKS)
     const caught = p.kind === 'list' || blocks.some((b) => b.capture)
-    const textObject = [this.text(ID_HINT, 'hint', 0, BANNER_Y, CANVAS_W, HINT_H + 2 * BANNER_PAD, hintText(p.hint), p.hintLevel, caught ? 0 : 1, 2, !p.hintBare, BANNER_PAD)]
+    // A bare hint is a line of the page's own text: it sits at the pitch of the lines above it, not in the banner's taller box.
+    const hint = p.hintBare
+      ? this.text(ID_HINT, 'hint', 0, BANNER_Y - BARE_UP, CANVAS_W, LINE_H, hintText(p.hint), p.hintLevel, caught ? 0 : 1, 2, false)
+      : this.text(ID_HINT, 'hint', 0, BANNER_Y, CANVAS_W, HINT_H + 2 * BANNER_PAD, hintText(p.hint), p.hintLevel, caught ? 0 : 1, 2, true, BANNER_PAD)
+    const textObject = [hint]
     blocks.forEach((b, i) => textObject.push(this.text(ID_BLOCK0 + i, 'b' + i, b.x, b.y, b.w, b.h, heavy(b) ? ' ' : blockText(b), b.level, b.capture ? 1 : 0, 3 + i, !!b.border, b.pad ?? BORDER_PAD)))
     const imageObject = this.fitting(p.charts).map(
       (c, i) => new ImageContainerProperty({ xPosition: c.x, yPosition: c.y, width: c.w, height: c.h, containerID: ID_CHART0 + i, containerName: 'c' + i, zOrderIndex: 12 + i }),
