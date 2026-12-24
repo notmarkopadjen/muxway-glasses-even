@@ -1,6 +1,6 @@
 # Feature: the list tells the truth, and the pane gets its last row back
 
-> Status: proposed. The owner's report of 2026-12-24, from the device:
+> Status: approved by the owner on 2026-12-24 and implemented. The owner's report of 2026-12-24, from the device:
 > every Claude pane on the list turns the working mark, though they
 > sleep or wait; the pane page's last row spells out gestures he knows;
 > `+ session` on a host's line is more than this client should offer.
@@ -231,11 +231,46 @@ as it was.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Deviations:
+
+- **Test 7 has one pane, not two in a window.** F68 lets the test pane's
+  own window print every two seconds, so every listing's `activity` is
+  now: the row turns no mark for twelve seconds, and an `idle` on it is
+  an idle with its banner. That is the listing path the report was
+  about; a second pane in the window would add the hub's split and its
+  exposure and prove the same line of code.
+- **Tests 1 and 2 are in existing tests**: the reader's nine bare lines
+  in S03, the host's line that starts nothing in S60, S62 and F63, the
+  hostile input box on the last row in S05. Tests 8 and 9 are one test,
+  F76.
+- **A change counts only against a recent read**: a read with none
+  before it in the last two follows is treated as a first read, so a
+  pane opened again after a while is not working for what happened
+  while nobody looked. Not in the plan's list of three exceptions.
+- **The bare row is one line high**, 28 px from two pixels above the
+  banner's top, not the banner's 36 px: it sits nearer the pitch of the
+  lines above. On the simulator a gap of about seven pixels remains
+  above it.
+- **F64 and S62** started sessions from the glasses on their way to
+  something else; F64 now ends a session the host made, S62 checks the
+  tap asks for nothing. **F65** pages by eight under a notice.
+- **`Host.sessions`** is still parsed and no longer read.
+- **Version 0.9.12** was chosen from `docs/releases.md`; the portal was
+  not read and nothing was packed or uploaded.
+- The core's guideline cells are
+  [muxway#522](https://github.com/notmarkopadjen/muxway/pull/522), to be
+  merged before this.
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+Local, against core `main` at `da71a33`, in the simulator: 201 tests,
+0 failed (127 of them unit tests), run `20261224-191639-685b584`,
+recorded as
+[#129](https://github.com/notmarkopadjen/muxway-glasses-even/issues/129).
+Nothing was run on real glasses: the borderless last row and its
+rebuilds are untried on the device.
