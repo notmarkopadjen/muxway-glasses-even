@@ -14,7 +14,7 @@
     "@evenrealities/even_hub_sdk": "0.0.16"
   },
   "devDependencies": {
-    "@evenrealities/evenhub-cli": "0.2.0",
+    "@evenrealities/evenhub-cli": "0.3.2",
     "@evenrealities/evenhub-simulator": "0.9.5",
     "playwright": "1.65.1",
     "typescript": "7.0.2",
